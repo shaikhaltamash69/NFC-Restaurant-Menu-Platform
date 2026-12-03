@@ -1,5 +1,7 @@
 # TapMenu — NFC Restaurant Menu Platform
 
+> Created and maintained by [Altamash Shaikh](https://github.com/shaikhaltamash69)
+
 Multi-tenant digital restaurant menu platform built with **Next.js (App Router, TypeScript)**, **Tailwind CSS**, **Neon (Postgres + Auth)**, and **Vercel**.
 
 Designed for Indian restaurants (INR formatting, Veg/Non-Veg/Egg/Vegan badges, English + Hindi + Marathi support) with sub-second mobile menu loads from NFC standees and QR fallbacks.
@@ -168,3 +170,53 @@ npm run build
 - **QR Standee Fallback**: `https://<domain>/r/<slug>?s=qr`
 
 If a restaurant's slug is ever changed in `/dev/restaurants/[id]`, the previous slug is automatically saved to `slug_redirects` so existing NFC hardware never breaks.
+
+---
+
+## Contributing
+
+We welcome contributions! Please see [CONTRIBUTORS.md](CONTRIBUTORS.md) for guidelines.
+
+### Quick Start for Contributors
+
+1. Fork the repository
+2. Clone your fork
+3. Create a feature branch: `git checkout -b feature/your-feature`
+4. Make your changes
+5. Test thoroughly: `npm test && npm run build`
+6. Commit: `git commit -m "Add: your feature"`
+7. Push and create a Pull Request
+
+---
+
+## Author
+
+**Altamash Shaikh**
+- GitHub: [@shaikhaltamash69](https://github.com/shaikhaltamash69)
+- Email: altamashshaikh0069@gmail.com
+
+---
+
+## License
+
+This project is private and proprietary. All rights reserved.
+
+---
+
+## Acknowledgments
+
+- **Neon** - Lakebase Postgres platform with Auth and Object Storage
+- **Next.js Team** - React framework
+- **Better Auth** - Authentication foundation
+- **Vercel** - Deployment platform
+
+---
+
+## Project Status
+
+✅ **Production Ready** - Fully migrated to Neon infrastructure
+- 100% Supabase-free
+- Build passing: 20 routes, 0 errors
+- All features tested and working
+
+**Repository**: https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform

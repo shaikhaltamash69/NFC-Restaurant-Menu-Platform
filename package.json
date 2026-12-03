@@ -2,6 +2,26 @@
   "name": "nfc-restaurant-menu-platform",
   "version": "1.0.0",
   "private": true,
+  "author": {
+    "name": "Altamash Shaikh",
+    "email": "altamashshaikh0069@gmail.com",
+    "url": "https://github.com/shaikhaltamash69"
+  },
+  "contributors": [
+    {
+      "name": "Altamash Shaikh",
+      "email": "altamashshaikh0069@gmail.com",
+      "url": "https://github.com/shaikhaltamash69"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/issues"
+  },
+  "homepage": "https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform#readme",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
