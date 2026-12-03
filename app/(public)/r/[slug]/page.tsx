@@ -1,0 +1,114 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { UtensilsCrossed } from "lucide-react";
+import { MenuViewer } from "@/components/menu/menu-viewer";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  getActiveRestaurantSlugs,
+  getPublicMenuBySlug,
+} from "@/lib/menu-data";
+
+export async function generateStaticParams() {
+  const slugs = await getActiveRestaurantSlugs();
+  return slugs.map((slug) => ({ slug }));
+}
+
+export async function generateMetadata(props: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await props.params;
+  const res = await getPublicMenuBySlug(slug);
+
+  if (res.kind !== "ok") {
+    return {
+      title: "Menu Unavailable",
+    };
+  }
+
+  const { restaurant } = res.data;
+  const title = `${restaurant.name} — Digital Menu`;
+  const description =
+    restaurant.description ||
+    `Browse the live digital menu, prices, and offers for ${restaurant.name}${
+      restaurant.city ? ` in ${restaurant.city}` : ""
+    }.`;
+
+  return {
+    title,
+    description,
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      images: restaurant.cover_url
+        ? [restaurant.cover_url]
+        : restaurant.logo_url
+        ? [restaurant.logo_url]
+        : [],
+    },
+  };
+}
+
+function MenuSkeleton() {
+  return (
+    <div className="mx-auto max-w-2xl p-4 space-y-4">
+      <Skeleton className="h-36 w-full rounded-2xl" />
+      <Skeleton className="h-11 w-full rounded-xl" />
+      <div className="flex gap-2">
+        <Skeleton className="h-9 w-24 rounded-full" />
+        <Skeleton className="h-9 w-28 rounded-full" />
+        <Skeleton className="h-9 w-24 rounded-full" />
+      </div>
+      <div className="space-y-3 pt-2">
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+      </div>
+    </div>
+  );
+}
+
+async function MenuLoader({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const result = await getPublicMenuBySlug(slug);
+
+  if (result.kind === "redirect") {
+    redirect(`/r/${result.toSlug}`);
+  }
+
+  if (result.kind === "suspended") {
+    return (
+      <main className="min-h-dvh flex items-center justify-center p-6 bg-zinc-50 dark:bg-zinc-950">
+        <div className="max-w-md text-center space-y-3 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 shadow-sm">
+          <UtensilsCrossed className="h-10 w-10 mx-auto text-zinc-400" />
+          <h1 className="text-xl font-bold">{result.name}</h1>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            This restaurant&apos;s digital menu is temporarily unavailable.
+            Please ask your server for assistance.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (result.kind === "not_found") {
+    notFound();
+  }
+
+  return <MenuViewer data={result.data} />;
+}
+
+export default function PublicRestaurantMenuPage(props: {
+  params: Promise<{ slug: string }>;
+}) {
+  return (
+    <Suspense fallback={<MenuSkeleton />}>
+      <MenuLoader params={props.params} />
+    </Suspense>
+  );
+}

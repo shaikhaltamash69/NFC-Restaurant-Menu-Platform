@@ -1,0 +1,352 @@
+"use server";
+
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { logAuditEvent } from "@/lib/audit";
+import {
+  IMPERSONATE_COOKIE,
+  requireDeveloperContext,
+  revalidateRestaurantCache,
+} from "@/lib/auth";
+import { extractedMenuSchema } from "@/lib/menu-extraction";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isServiceRoleConfigured } from "@/lib/supabase/env";
+import { createClient } from "@/lib/supabase/server";
+import { slugify } from "@/lib/utils";
+import type { RestaurantStatus } from "@/types/database";
+
+const createRestaurantSchema = z.object({
+  name: z.string().min(2).max(140),
+  slug: z
+    .string()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug must be lowercase letters, numbers, and hyphens"),
+  city: z.string().max(100).optional().default(""),
+  cuisineText: z.string().max(250).optional().default(""),
+  ownerEmail: z.string().email().optional().or(z.literal("")),
+  status: z.enum(["draft", "active", "suspended"]).default("draft"),
+});
+
+export async function createRestaurantAction(
+  input: z.infer<typeof createRestaurantSchema>
+) {
+  const auth = await requireDeveloperContext();
+  const parsed = createRestaurantSchema.parse({
+    ...input,
+    slug: slugify(input.slug || input.name),
+  });
+
+  const supabase = await createClient();
+  const cuisine = parsed.cuisineText
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const { data: restaurant, error } = await supabase
+    .from("restaurants")
+    .insert({
+      name: parsed.name.trim(),
+      slug: parsed.slug,
+      city: parsed.city.trim() || null,
+      cuisine,
+      status: parsed.status,
+      created_by: auth.userId,
+    })
+    .select("*")
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  // Invite or link restaurant owner if email provided
+  if (parsed.ownerEmail && isServiceRoleConfigured()) {
+    const admin = createAdminClient();
+    const email = parsed.ownerEmail.trim().toLowerCase();
+    const { data: usersList } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 1000,
+    });
+    let ownerId = usersList?.users?.find(
+      (u) => u.email?.toLowerCase() === email
+    )?.id;
+
+    if (!ownerId) {
+      const { data: invited, error: inviteErr } =
+        await admin.auth.admin.inviteUserByEmail(email, {
+          data: { role: "owner" },
+        });
+      if (inviteErr || !invited.user) {
+        throw new Error(
+          `Restaurant created, but owner invite failed: ${inviteErr?.message}`
+        );
+      }
+      ownerId = invited.user.id;
+    }
+
+    await admin
+      .from("profiles")
+      .upsert({ id: ownerId, role: "owner" }, { onConflict: "id", ignoreDuplicates: true });
+
+    await admin.from("restaurant_members").upsert(
+      {
+        restaurant_id: restaurant.id,
+        user_id: ownerId,
+        member_role: "owner",
+      },
+      { onConflict: "restaurant_id,user_id" }
+    );
+  }
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId: restaurant.id,
+    action: "create_restaurant",
+    entity: "restaurant",
+    entityId: restaurant.id,
+    diff: { slug: parsed.slug, ownerEmail: parsed.ownerEmail || null },
+  });
+
+  return { ok: true, id: restaurant.id as string, slug: restaurant.slug as string };
+}
+
+export async function updateRestaurantStatusAction(
+  restaurantId: string,
+  status: RestaurantStatus
+) {
+  const auth = await requireDeveloperContext();
+  const supabase = await createClient();
+
+  const { data: rest, error } = await supabase
+    .from("restaurants")
+    .update({ status })
+    .eq("id", restaurantId)
+    .select("slug")
+    .single();
+
+  if (error) throw new Error(error.message);
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId,
+    action: "update_status",
+    entity: "restaurant",
+    entityId: restaurantId,
+    diff: { status },
+  });
+
+  revalidateRestaurantCache(restaurantId, rest.slug as string);
+  return { ok: true };
+}
+
+export async function updateRestaurantSlugAction(
+  restaurantId: string,
+  newSlugRaw: string
+) {
+  const auth = await requireDeveloperContext();
+  const newSlug = slugify(newSlugRaw);
+  if (!newSlug) throw new Error("Invalid slug");
+
+  const supabase = await createClient();
+  const { data: existing } = await supabase
+    .from("restaurants")
+    .select("slug")
+    .eq("id", restaurantId)
+    .single();
+
+  const oldSlug = existing?.slug as string | undefined;
+  if (oldSlug === newSlug) return { ok: true, slug: newSlug };
+
+  const { error } = await supabase
+    .from("restaurants")
+    .update({ slug: newSlug })
+    .eq("id", restaurantId);
+
+  if (error) throw new Error(error.message);
+
+  if (oldSlug) {
+    await supabase
+      .from("slug_redirects")
+      .upsert(
+        { old_slug: oldSlug, restaurant_id: restaurantId },
+        { onConflict: "old_slug" }
+      );
+    revalidateRestaurantCache(restaurantId, oldSlug);
+  }
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId,
+    action: "change_slug",
+    entity: "restaurant",
+    entityId: restaurantId,
+    diff: { oldSlug, newSlug },
+  });
+
+  revalidateRestaurantCache(restaurantId, newSlug);
+  return { ok: true, slug: newSlug };
+}
+
+export async function impersonateRestaurantAction(restaurantId: string) {
+  const auth = await requireDeveloperContext();
+  const cookieStore = await cookies();
+  cookieStore.set(IMPERSONATE_COOKIE, restaurantId, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 60 * 60 * 4,
+  });
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId,
+    action: "impersonate_admin",
+    entity: "restaurant",
+    entityId: restaurantId,
+  });
+
+  redirect("/admin");
+}
+
+const importPayloadSchema = z.object({
+  restaurantId: z.string().uuid(),
+  uploadId: z.string().uuid().nullable().optional(),
+  menu: extractedMenuSchema,
+});
+
+/**
+ * Inserts reviewed extracted categories & items as DRAFTS (`status: 'draft'`).
+ * Never auto-publishes extracted data.
+ */
+export async function importMenuDraftsAction(
+  input: z.infer<typeof importPayloadSchema>
+) {
+  const auth = await requireDeveloperContext();
+  const parsed = importPayloadSchema.parse(input);
+  const supabase = await createClient();
+
+  const { data: existingCats } = await supabase
+    .from("categories")
+    .select("id, name, sort_order")
+    .eq("restaurant_id", parsed.restaurantId)
+    .is("deleted_at", null);
+
+  const catByName = new Map<string, string>();
+  let nextCatOrder = 1;
+  for (const c of existingCats ?? []) {
+    catByName.set((c.name as string).trim().toLowerCase(), c.id as string);
+    nextCatOrder = Math.max(nextCatOrder, Number(c.sort_order) + 1);
+  }
+
+  let importedItems = 0;
+
+  for (const cat of parsed.menu.categories) {
+    const key = cat.name.trim().toLowerCase();
+    let categoryId = catByName.get(key);
+
+    if (!categoryId) {
+      const { data: createdCat, error: catErr } = await supabase
+        .from("categories")
+        .insert({
+          restaurant_id: parsed.restaurantId,
+          name: cat.name.trim(),
+          sort_order: nextCatOrder++,
+          is_visible: true,
+        })
+        .select("id")
+        .single();
+      if (catErr) throw new Error(catErr.message);
+      categoryId = createdCat.id as string;
+      catByName.set(key, categoryId);
+    }
+
+    for (let idx = 0; idx < cat.items.length; idx++) {
+      const item = cat.items[idx];
+      const { data: createdItem, error: itemErr } = await supabase
+        .from("items")
+        .insert({
+          restaurant_id: parsed.restaurantId,
+          category_id: categoryId,
+          name: item.name.trim(),
+          description: item.description?.trim() || null,
+          base_price: item.price,
+          diet: item.diet,
+          is_available: true,
+          is_visible: true,
+          sort_order: idx + 1,
+          status: "draft",
+        })
+        .select("id")
+        .single();
+
+      if (itemErr) throw new Error(itemErr.message);
+
+      if (item.variants && item.variants.length > 0) {
+        await supabase.from("item_variants").insert(
+          item.variants.map((v, vIdx) => ({
+            item_id: createdItem.id,
+            label: v.label.trim(),
+            price: v.price,
+            sort_order: vIdx + 1,
+          }))
+        );
+      }
+      importedItems += 1;
+    }
+  }
+
+  if (parsed.uploadId) {
+    await supabase
+      .from("menu_uploads")
+      .update({ status: "imported" })
+      .eq("id", parsed.uploadId);
+  }
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId: parsed.restaurantId,
+    action: "import_extracted_drafts",
+    entity: "menu",
+    diff: { importedItems },
+  });
+
+  return { ok: true, importedItems };
+}
+
+export async function publishDraftItemsAction(
+  restaurantId: string,
+  activateRestaurant = true
+) {
+  const auth = await requireDeveloperContext();
+  const supabase = await createClient();
+
+  const { error: itemsErr } = await supabase
+    .from("items")
+    .update({ status: "published" })
+    .eq("restaurant_id", restaurantId)
+    .eq("status", "draft")
+    .is("deleted_at", null);
+
+  if (itemsErr) throw new Error(itemsErr.message);
+
+  const { data: rest, error: restErr } = await supabase
+    .from("restaurants")
+    .update(activateRestaurant ? { status: "active" } : {})
+    .eq("id", restaurantId)
+    .select("slug")
+    .single();
+
+  if (restErr && activateRestaurant) throw new Error(restErr.message);
+
+  await logAuditEvent({
+    actorId: auth.userId,
+    restaurantId,
+    action: "publish_drafts",
+    entity: "restaurant",
+    entityId: restaurantId,
+    diff: { activateRestaurant },
+  });
+
+  revalidateRestaurantCache(restaurantId, rest?.slug as string | undefined);
+  return { ok: true };
+}
