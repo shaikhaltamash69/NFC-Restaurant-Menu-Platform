@@ -12,8 +12,8 @@ This platform uses advanced vision AI models to automatically extract menu items
 
 ### 1. Google Gemini (RECOMMENDED - FREE)
 
-**Model**: Gemini 1.5 Flash  
-**Cost**: FREE (1500 requests/day, 1M tokens/min)  
+**Model**: Gemini 3.8 Flash  
+**Cost**: FREE (1500 requests/day, unlimited tokens)  
 **Best for**: Most restaurants, fast extraction, excellent accuracy
 
 **Setup**:

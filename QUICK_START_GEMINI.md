@@ -171,5 +171,5 @@ OPENAI_API_KEY=sk-proj-your_key_here
 ---
 
 **Last updated**: 2025-01-04  
-**Gemini Model**: 2.0 Flash Experimental  
-**Free Tier**: 1,500 requests/day, 1M tokens/min
+**Gemini Model**: 3.8 Flash (FREE tier)  
+**Free Tier**: 1,500 requests/day, unlimited tokens

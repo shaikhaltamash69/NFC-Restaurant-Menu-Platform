@@ -117,8 +117,8 @@ async function extractWithGemini(
     throw new Error("GEMINI_API_KEY is not configured.");
   }
 
-  // Use Gemini 1.5 Flash - reliable and fast for structured extraction
-  const model = "gemini-1.5-flash-latest"; 
+  // Use Gemini 3.8 Flash - FREE tier, most intelligent Flash model
+  const model = "gemini-3.8-flash"; 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
@@ -314,7 +314,7 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
  * Supports AI_PROVIDER=gemini | openai | claude | mock (defaults to mock when keys absent).
  * 
  * RECOMMENDED PROVIDERS:
- * - gemini: Google Gemini 2.0 Flash (FREE, excellent OCR, fast)
+ * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast)
  * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
  * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
  * - mock: Static demo data for testing without API keys
@@ -330,7 +330,7 @@ export async function extractMenuFromImage(input: {
   let raw: unknown;
   
   if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
-    console.log("[Menu Extraction] Using Google Gemini 2.0 Flash");
+    console.log("[Menu Extraction] Using Google Gemini 3.8 Flash");
     raw = await extractWithGemini(base64Data, input.mimeType);
   } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
     console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet");
