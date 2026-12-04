@@ -615,15 +615,10 @@ export function DigitizationStudio({
                             setExtracting(true);
                             setError(null);
                             try {
-                              // Fetch the stored file and re-extract
                               const res = await fetch("/api/extract-menu", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
-                                body: JSON.stringify({
-                                  restaurantId: restaurant.id,
-                                  existingUploadId: u.id,
-                                  existingFileUrl: u.file_url,
-                                }),
+                                body: JSON.stringify({ uploadId: u.id }),
                               });
                               const json = await res.json();
                               if (!res.ok) {

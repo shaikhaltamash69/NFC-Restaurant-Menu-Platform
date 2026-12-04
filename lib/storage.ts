@@ -52,6 +52,17 @@ export async function deleteRestaurantImage(key: string) {
 }
 
 /**
+ * Download a menu file from the private bucket
+ * @param key - The object key (path) in the bucket
+ * @returns Buffer containing the file data
+ */
+export async function downloadMenuFile(key: string): Promise<Buffer> {
+  const response = await menuUploads.download(key);
+  const arrayBuffer = await response.arrayBuffer();
+  return Buffer.from(arrayBuffer);
+}
+
+/**
  * Generate a presigned upload URL for client-side upload
  * Useful for direct browser uploads without going through the server
  */
