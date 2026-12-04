@@ -20,7 +20,7 @@ export async function uploadRestaurantImageAction(input: {
     return { error: "Unauthorized" };
   }
 
-  // Check ownership
+  // Check ownership - allow owner and staff roles only
   const db = getDb();
   const memberResult = await db.query(
     `SELECT member_role FROM public.restaurant_members 
@@ -28,8 +28,12 @@ export async function uploadRestaurantImageAction(input: {
     [session.user.id, input.restaurantId]
   );
 
-  if (memberResult.rows.length === 0 || memberResult.rows[0].member_role === "viewer") {
-    return { error: "Only owners and admins can upload images" };
+  const allowedRoles = ["owner", "staff"];
+  if (
+    memberResult.rows.length === 0 ||
+    !allowedRoles.includes(memberResult.rows[0].member_role)
+  ) {
+    return { error: "Only owners and staff can upload images" };
   }
 
   try {
