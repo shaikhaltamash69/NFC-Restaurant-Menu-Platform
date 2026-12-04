@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { DietType } from "@/types/database";
 
+// Dynamic import for pdf-parse (server-side only)
+let pdfParse: any = null;
+
 export const extractedVariantSchema = z.object({
   label: z.string().min(1).max(60),
   price: z.number().min(0),
@@ -108,6 +111,81 @@ SCAN THE ENTIRE IMAGE:
 
 Return ONLY the JSON object. No explanations, no markdown.`;
 
+const TEXT_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
+
+TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu TEXT with MAXIMUM ACCURACY.
+
+The text below was extracted from a PDF menu. Parse it and structure it into the JSON format.
+
+OUTPUT FORMAT (strict JSON only, no markdown, no code fences):
+{
+  "categories": [
+    {
+      "name": "Category Name",
+      "items": [
+        {
+          "name": "Dish Name",
+          "description": "Full description if visible, otherwise empty string",
+          "price": 250,
+          "diet": "veg" | "non_veg" | "egg" | "vegan",
+          "variants": [
+            { "label": "Half", "price": 160 },
+            { "label": "Full", "price": 280 }
+          ],
+          "confidence_notes": []
+        }
+      ]
+    }
+  ]
+}
+
+CRITICAL RULES:
+1. ACCURACY: Extract exact text. Don't hallucinate dish names or prices.
+2. PRICES: Extract exact prices. If a price is illegible/missing, set to 0 and add "Missing price - needs manual review" to confidence_notes.
+3. VARIANTS: If multiple sizes exist (Half/Full, Small/Medium/Large, Regular/Family Pack), create variant objects with their prices.
+4. DIET TYPE: Determine from dish name, keywords, or ingredients:
+   - "veg": paneer, vegetables, dal, aloo, gobi, mushroom
+   - "non_veg": chicken, mutton, lamb, fish, prawn, seafood, keema
+   - "egg": egg-based dishes
+   - "vegan": explicitly vegan or plant-based
+5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
+6. CATEGORIES: Group dishes under correct section headers (Starters, Mains, Breads, Rice, Desserts, Beverages, etc.)
+7. CONFIDENCE NOTES: Flag issues:
+   - "Missing price - needs manual review"
+   - "Diet type unclear"
+   - "Ambiguous variant pricing"
+
+SCAN THE ENTIRE TEXT:
+- Don't skip sections or dishes
+- Capture footer notes (delivery info, special instructions)
+- If menu has multiple columns, extract everything
+
+Return ONLY the JSON object. No explanations, no markdown.
+
+MENU TEXT:
+---
+{{MENU_TEXT}}
+---`;
+
+/**
+ * Extract text from PDF buffer
+ */
+async function extractTextFromPdf(bytes: Uint8Array): Promise<string> {
+  try {
+    // Lazy load pdf-parse only when needed (server-side only)
+    if (!pdfParse) {
+      const module: any = await import("pdf-parse");
+      // pdf-parse might export as default or as a named export
+      pdfParse = module.default || module || (module as any).PDFExtract;
+    }
+    
+    const data = await pdfParse(Buffer.from(bytes));
+    return data.text.trim();
+  } catch (error) {
+    throw new Error(`PDF text extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+}
+
 async function extractWithGroq(
   base64Data: string,
   mimeType: string
@@ -166,6 +244,65 @@ async function extractWithGroq(
     console.error("[Groq] Failed to parse JSON response:", text.slice(0, 500));
     throw new Error(`Groq returned invalid JSON: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);
   }
+}
+
+/**
+ * Extract from PDF text using Gemini (text-only, faster & cheaper)
+ */
+async function extractWithGeminiText(menuText: string): Promise<unknown> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured.");
+  }
+
+  const model = "gemini-3.8-flash";
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const prompt = TEXT_EXTRACTION_PROMPT.replace('{{MENU_TEXT}}', menuText);
+
+  const maxRetries = 3;
+  const retryDelay = 2000;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [{ text: prompt }],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.1,
+          topP: 0.95,
+          topK: 40,
+        },
+      }),
+    });
+
+    if (res.ok) {
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      return JSON.parse(text);
+    }
+    
+    if (res.status === 503 && attempt < maxRetries) {
+      console.log(`[Gemini Text] 503 error, retrying in ${retryDelay/1000}s (attempt ${attempt}/${maxRetries})...`);
+      await new Promise(resolve => setTimeout(resolve, retryDelay));
+      continue;
+    }
+    
+    const errText = await res.text();
+    throw new Error(`Gemini text extraction error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+  
+  throw new Error("Gemini text extraction failed after retries");
 }
 
 async function extractWithGemini(
@@ -403,22 +540,55 @@ export async function extractMenuFromImage(input: {
   filename: string;
 }): Promise<ExtractedMenu> {
   const configuredProvider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
-  const base64Data = Buffer.from(input.bytes).toString("base64");
-
+  
   let raw: unknown;
   
-  if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
-    console.log("[Menu Extraction] Using Google Gemini 3.8 Flash");
-    raw = await extractWithGemini(base64Data, input.mimeType);
-  } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
-    console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet");
-    raw = await extractWithClaude(base64Data, input.mimeType);
-  } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
-    console.log("[Menu Extraction] Using OpenAI GPT-4o");
-    raw = await extractWithOpenAI(base64Data, input.mimeType);
+  // For PDFs, extract text first then use text-only extraction (faster & more accurate)
+  if (input.mimeType === "application/pdf") {
+    console.log("[Menu Extraction] PDF detected, extracting text...");
+    const menuText = await extractTextFromPdf(input.bytes);
+    
+    if (!menuText || menuText.length < 50) {
+      throw new Error("PDF text extraction returned empty or insufficient content. The PDF might be image-based.");
+    }
+    
+    console.log(`[Menu Extraction] Extracted ${menuText.length} characters from PDF`);
+    
+    // Use text-only extraction
+    if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
+      console.log("[Menu Extraction] Using Google Gemini 3.8 Flash (Text Mode)");
+      raw = await extractWithGeminiText(menuText);
+    } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
+      console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet (Text Mode)");
+      // Claude will use vision mode for now, text-only coming soon
+      const base64Data = Buffer.from(input.bytes).toString("base64");
+      raw = await extractWithClaude(base64Data, input.mimeType);
+    } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
+      console.log("[Menu Extraction] Using OpenAI GPT-4o (Text Mode)");
+      // OpenAI will use vision mode for now, text-only coming soon
+      const base64Data = Buffer.from(input.bytes).toString("base64");
+      raw = await extractWithOpenAI(base64Data, input.mimeType);
+    } else {
+      console.log("[Menu Extraction] Using mock data (no API key configured)");
+      raw = getMockExtractedMenu(input.filename);
+    }
   } else {
-    console.log("[Menu Extraction] Using mock data (no API key configured)");
-    raw = getMockExtractedMenu(input.filename);
+    // For images, use vision models
+    const base64Data = Buffer.from(input.bytes).toString("base64");
+    
+    if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
+      console.log("[Menu Extraction] Using Google Gemini 3.8 Flash (Vision Mode)");
+      raw = await extractWithGemini(base64Data, input.mimeType);
+    } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
+      console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet");
+      raw = await extractWithClaude(base64Data, input.mimeType);
+    } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
+      console.log("[Menu Extraction] Using OpenAI GPT-4o");
+      raw = await extractWithOpenAI(base64Data, input.mimeType);
+    } else {
+      console.log("[Menu Extraction] Using mock data (no API key configured)");
+      raw = getMockExtractedMenu(input.filename);
+    }
   }
 
   const validated = extractedMenuSchema.parse(raw);
