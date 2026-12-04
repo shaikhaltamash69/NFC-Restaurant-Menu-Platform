@@ -10,37 +10,11 @@ This platform uses advanced vision AI models to automatically extract menu items
 
 ## 🤖 AI Provider Options
 
-### 1. Groq (RECOMMENDED - FREE & FASTEST) ⚡
-
-**Model**: Llama 3.2 11B Vision  
-**Cost**: FREE (30 req/min, 7K req/day)  
-**Best for**: Everyone! Fastest extraction available (1-2 seconds)
-
-**Setup**:
-```bash
-# Get API key at: https://console.groq.com/keys
-AI_PROVIDER=groq
-GROQ_API_KEY=gsk_your_key_here
-```
-
-**Pros**:
-- ✅ Completely free with generous limits
-- ✅ **FASTEST** response time (1-2 seconds) 🚀
-- ✅ Excellent OCR for Indian menus
-- ✅ Handles Hindi/Marathi text
-- ✅ 10x faster than Gemini
-- ✅ Powered by custom LPU™ chips
-
-**Cons**:
-- ⚠️ Occasionally experiences high demand (503 errors - fallback to Gemini)
-
----
-
-### 2. Google Gemini (FREE BACKUP)
+### 1. Google Gemini (RECOMMENDED - FREE) ⚡
 
 **Model**: Gemini 3.8 Flash  
 **Cost**: FREE (1500 requests/day, unlimited tokens)  
-**Best for**: Backup when Groq is busy
+**Best for**: Everyone! Fast extraction with excellent accuracy (3-5 seconds)
 
 **Setup**:
 ```bash
@@ -51,17 +25,18 @@ GEMINI_API_KEY=AIzaSyC_your_key_here
 
 **Pros**:
 - ✅ Completely free with unlimited tokens
-- ✅ Fast response time (3-5 seconds)
+- ✅ Fast response time (3-5 seconds) ⚡
 - ✅ Excellent OCR for Indian menus
 - ✅ Handles Hindi/Marathi text well
 - ✅ Good with handwritten menus
+- ✅ Stable and reliable
 
 **Cons**:
-- ⚠️ Slower than Groq (3x)
+- ⚠️ Occasional 503 errors during peak demand (rare)
 
 ---
 
-### 3. Anthropic Claude (BEST QUALITY - PAID)
+### 2. Anthropic Claude (BEST QUALITY - PAID)
 
 **Model**: Claude 3.5 Sonnet  
 **Cost**: ~$3 per 1M input tokens, ~$15 per 1M output tokens  
@@ -82,11 +57,11 @@ ANTHROPIC_API_KEY=your_key_here
 
 **Cons**:
 - 💰 Paid API (but worth it for professional use)
-- ⚠️ Slightly slower than Groq (3-5x)
+- ⚠️ Slightly slower than Gemini (similar speed)
 
 ---
 
-### 4. OpenAI GPT-4o (RELIABLE - PAID)
+### 3. OpenAI GPT-4o (RELIABLE - PAID)
 
 **Model**: GPT-4o  
 **Cost**: ~$2.50 per 1M input tokens, ~$10 per 1M output tokens  
@@ -108,6 +83,14 @@ OPENAI_API_KEY=your_key_here
 - 💰 Paid API
 - ⚠️ Not as good as Claude for very complex menus
 - ⚠️ May struggle with heavily stylized fonts
+
+---
+
+### 4. ~~Groq~~ (DEPRECATED - NOT AVAILABLE)
+
+**Status**: ❌ **Vision models decommissioned**
+
+Groq's vision models (Llama 3.2 11B/90B Vision) have been permanently decommissioned by Groq and are no longer available. We recommend using **Gemini** (free) or **Claude** (paid) instead.
 
 ---
 

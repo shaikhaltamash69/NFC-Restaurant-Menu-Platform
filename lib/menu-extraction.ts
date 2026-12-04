@@ -371,14 +371,15 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
 
 /**
  * Single swappable entrypoint for menu digitization.
- * Supports AI_PROVIDER=groq | gemini | openai | claude | mock (defaults to mock when keys absent).
+ * Supports AI_PROVIDER=gemini | claude | openai | mock (defaults to mock when keys absent).
  * 
  * RECOMMENDED PROVIDERS:
- * - groq: Groq Llama 3.2 11B Vision (FREE, fastest, excellent OCR) - **RECOMMENDED**
- * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast)
+ * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast) - **RECOMMENDED**
  * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
  * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
  * - mock: Static demo data for testing without API keys
+ * 
+ * Note: Groq vision models have been decommissioned and are not currently supported.
  */
 export async function extractMenuFromImage(input: {
   bytes: Uint8Array;
@@ -390,10 +391,7 @@ export async function extractMenuFromImage(input: {
 
   let raw: unknown;
   
-  if (configuredProvider === "groq" && process.env.GROQ_API_KEY) {
-    console.log("[Menu Extraction] Using Groq Llama 3.2 11B Vision");
-    raw = await extractWithGroq(base64Data, input.mimeType);
-  } else if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
+  if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
     console.log("[Menu Extraction] Using Google Gemini 3.8 Flash");
     raw = await extractWithGemini(base64Data, input.mimeType);
   } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
