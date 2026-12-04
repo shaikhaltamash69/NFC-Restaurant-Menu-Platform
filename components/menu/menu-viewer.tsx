@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { DietBadge } from "@/components/menu/diet-badge";
+import { OfferAnnouncement } from "@/components/menu/offer-announcement";
 import { Badge } from "@/components/ui/badge";
 import { ModalDialog } from "@/components/ui/dialog";
 import {
@@ -288,6 +289,14 @@ export function MenuViewer({
         fontClass
       )}
     >
+      {/* Offer Announcement Popup */}
+      {!isPreview && (
+        <OfferAnnouncement
+          offers={activeOffers}
+          restaurantName={restaurant.name}
+        />
+      )}
+
       {/* Hero / Cover */}
       <header className="relative bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800">
         {restaurant.cover_url ? (
