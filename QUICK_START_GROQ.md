@@ -9,7 +9,7 @@ Get restaurant menu OCR working in **under 2 minutes** with Groq's free API - th
 - ✅ **No credit card required**
 - ✅ **Excellent accuracy** for Indian restaurant menus
 - ✅ **1-2 second extraction** (vs 3-5s for Gemini)
-- ✅ Llama 3.2 90B Vision model
+- ✅ Llama 3.2 11B Vision model
 
 ## Step-by-Step Setup
 
@@ -118,7 +118,7 @@ The AI will:
 | **Requests per Minute** | 30 |
 | **Requests per Day** | 7,000 |
 | **Tokens per Minute** | 6,000 |
-| **Model** | Llama 3.2 90B Vision |
+| **Model** | Llama 3.2 11B Vision |
 | **Cost** | **$0** |
 
 ---
@@ -219,6 +219,6 @@ If you need even higher limits:
 ---
 
 **Last updated**: 2025-01-04  
-**Groq Model**: Llama 3.2 90B Vision  
+**Groq Model**: Llama 3.2 11B Vision  
 **Free Tier**: 30 req/min, 7K req/day  
 **Speed**: 1-2 seconds per menu (3-5x faster than alternatives)

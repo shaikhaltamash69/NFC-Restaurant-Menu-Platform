@@ -12,7 +12,7 @@ This platform uses advanced vision AI models to automatically extract menu items
 
 ### 1. Groq (RECOMMENDED - FREE & FASTEST) ⚡
 
-**Model**: Llama 3.2 90B Vision  
+**Model**: Llama 3.2 11B Vision  
 **Cost**: FREE (30 req/min, 7K req/day)  
 **Best for**: Everyone! Fastest extraction available (1-2 seconds)
 

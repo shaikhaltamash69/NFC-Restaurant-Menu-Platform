@@ -117,7 +117,7 @@ async function extractWithGroq(
     throw new Error("GROQ_API_KEY is not configured.");
   }
 
-  // Use Llama 3.2 90B Vision - FREE tier, excellent for OCR
+  // Use Llama 3.2 11B Vision - FREE tier, excellent for OCR
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -125,7 +125,7 @@ async function extractWithGroq(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "llama-3.2-90b-vision-preview",
+      model: "llama-3.2-11b-vision-preview",
       response_format: { type: "json_object" },
       messages: [
         {
@@ -364,7 +364,7 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
  * Supports AI_PROVIDER=groq | gemini | openai | claude | mock (defaults to mock when keys absent).
  * 
  * RECOMMENDED PROVIDERS:
- * - groq: Groq Llama 3.2 90B Vision (FREE, fastest, excellent OCR) - **RECOMMENDED**
+ * - groq: Groq Llama 3.2 11B Vision (FREE, fastest, excellent OCR) - **RECOMMENDED**
  * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast)
  * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
  * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
@@ -381,7 +381,7 @@ export async function extractMenuFromImage(input: {
   let raw: unknown;
   
   if (configuredProvider === "groq" && process.env.GROQ_API_KEY) {
-    console.log("[Menu Extraction] Using Groq Llama 3.2 90B Vision");
+    console.log("[Menu Extraction] Using Groq Llama 3.2 11B Vision");
     raw = await extractWithGroq(base64Data, input.mimeType);
   } else if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
     console.log("[Menu Extraction] Using Google Gemini 3.8 Flash");
