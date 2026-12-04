@@ -183,37 +183,53 @@ async function extractWithGemini(
     apiKey
   )}`;
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: EXTRACTION_PROMPT },
-            { inline_data: { mime_type: mimeType, data: base64Data } },
-          ],
+  // Retry logic for 503 errors (high demand)
+  const maxRetries = 3;
+  const retryDelay = 2000; // 2 seconds
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: EXTRACTION_PROMPT },
+              { inline_data: { mime_type: mimeType, data: base64Data } },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.1,
+          topP: 0.95,
+          topK: 40,
         },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-        topP: 0.95,
-        topK: 40,
-      },
-    }),
-  });
+      }),
+    });
 
-  if (!res.ok) {
+    if (res.ok) {
+      const json = (await res.json()) as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+      };
+      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      return JSON.parse(text);
+    }
+    
+    // Handle 503 errors with retry
+    if (res.status === 503 && attempt < maxRetries) {
+      console.log(`[Gemini] 503 error, retrying in ${retryDelay/1000}s (attempt ${attempt}/${maxRetries})...`);
+      await new Promise(resolve => setTimeout(resolve, retryDelay));
+      continue;
+    }
+    
+    // Other errors or final retry attempt failed
     const errText = await res.text();
     throw new Error(`Gemini extraction error (${res.status}): ${errText.slice(0, 200)}`);
   }
-
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  return JSON.parse(text);
+  
+  throw new Error("Gemini extraction failed after retries");
 }
 
 async function extractWithOpenAI(
