@@ -210,7 +210,7 @@ export function MenuViewer({
     const btn = tabRefs.current[activeCategoryId];
     if (btn) {
       btn.scrollIntoView({
-        behavior: "smooth",
+        behavior: "auto",
         block: "nearest",
         inline: "nearest",
       });
@@ -242,7 +242,7 @@ export function MenuViewer({
     setActiveCategoryId(catId);
     const el = sectionRefs.current[catId];
     if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      el.scrollIntoView({ behavior: "auto", block: "start" });
     }
   }
 
