@@ -43,6 +43,75 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Check if this is a retry request (JSON body)
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    const body = await request.json();
+    const { restaurantId, existingUploadId, existingFileUrl } = body;
+
+    if (!restaurantId || !existingUploadId || !existingFileUrl) {
+      return NextResponse.json(
+        { error: "restaurantId, existingUploadId, and existingFileUrl required for retry" },
+        { status: 400 }
+      );
+    }
+
+    try {
+      // Fetch the stored file from Neon Object Storage
+      const fileUrl = `${process.env.AWS_ENDPOINT_URL_S3}/menu-uploads/${existingFileUrl}`;
+      const fileRes = await fetch(fileUrl);
+      if (!fileRes.ok) {
+        throw new Error("Could not retrieve stored file");
+      }
+
+      const bytes = new Uint8Array(await fileRes.arrayBuffer());
+      const mimeType = existingFileUrl.endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+
+      // Update status to processing
+      await db.query(
+        `UPDATE public.menu_uploads SET status = $1, error = NULL WHERE id = $2`,
+        ["processing", existingUploadId]
+      );
+
+      // Re-extract
+      const extracted = await extractMenuFromImage({
+        bytes,
+        mimeType,
+        filename: existingFileUrl.split("/").pop() || "retry.jpg",
+        restaurantId,
+      });
+
+      // Update with new extraction
+      await db.query(
+        `UPDATE public.menu_uploads 
+         SET status = $1, extracted_json = $2
+         WHERE id = $3`,
+        ["extracted", JSON.stringify(extracted), existingUploadId]
+      );
+
+      return NextResponse.json({
+        uploadId: existingUploadId,
+        extracted,
+        signedUrl: fileUrl,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Re-extraction failed";
+      
+      await db.query(
+        `UPDATE public.menu_uploads 
+         SET status = $1, error = $2
+         WHERE id = $3`,
+        ["failed", message, existingUploadId]
+      );
+      
+      return NextResponse.json(
+        { error: message },
+        { status: 500 }
+      );
+    }
+  }
+
+  // Original file upload flow
   const formData = await request.formData();
   const restaurantId = String(formData.get("restaurantId") ?? "");
   const file = formData.get("file");

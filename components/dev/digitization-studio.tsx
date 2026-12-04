@@ -603,9 +603,54 @@ export function DigitizationStudio({
                     className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2"
                   >
                     <span className="truncate">{u.file_url}</span>
-                    <Badge variant={u.status === "failed" ? "destructive" : "default"}>
-                      {u.status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={u.status === "failed" ? "destructive" : "default"}>
+                        {u.status}
+                      </Badge>
+                      {u.status === "failed" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            setExtracting(true);
+                            setError(null);
+                            try {
+                              // Fetch the stored file and re-extract
+                              const res = await fetch("/api/extract-menu", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  restaurantId: restaurant.id,
+                                  existingUploadId: u.id,
+                                  existingFileUrl: u.file_url,
+                                }),
+                              });
+                              const json = await res.json();
+                              if (!res.ok) {
+                                throw new Error(json.error || "Re-extraction failed");
+                              }
+                              setPreviewUrl(json.signedUrl || u.file_url);
+                              setPreviewMime(u.file_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
+                              setUploadId(json.uploadId || u.id);
+                              setExtracted(json.extracted as ExtractedMenu);
+                              setMessage("Re-extraction complete! Review and import as drafts.");
+                              router.refresh();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Re-extraction failed");
+                            } finally {
+                              setExtracting(false);
+                            }
+                          }}
+                          disabled={extracting}
+                        >
+                          {extracting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            "Retry"
+                          )}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </CardContent>
