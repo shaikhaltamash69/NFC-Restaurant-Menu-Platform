@@ -47,14 +47,29 @@ cp .env.example .env.local
 | `NEON_AUTH_JWKS_URL` | Auto | JWT verification URL (auto-injected by `neon deploy`) |
 | `NEON_BRANCH` | Auto | Current branch name (auto-injected) |
 | `NEON_BRANCH_ID` | Auto | Current branch ID (auto-injected) |
+| `AWS_ENDPOINT_URL_S3` | Auto | Neon Object Storage endpoint (auto-injected) |
+| `AWS_ACCESS_KEY_ID` | Auto | S3 access key (auto-injected) |
+| `AWS_SECRET_ACCESS_KEY` | Auto | S3 secret key (auto-injected) |
+| `AWS_REGION` | Auto | AWS region (auto-injected) |
 | `NEXT_PUBLIC_APP_URL` | Yes | Canonical URL (e.g. `https://menu.yourdomain.in`) |
-| `AI_PROVIDER` | Optional | `gemini` (FREE, recommended), `claude` (best quality), `openai`, or `mock` (defaults to `mock` when API keys are not set) |
-| `GEMINI_API_KEY` | Optional | Google Gemini API key when `AI_PROVIDER=gemini` - **FREE** with 1500 requests/day ([Get key](https://aistudio.google.com/apikey)) |
-| `ANTHROPIC_API_KEY` | Optional | Anthropic Claude API key when `AI_PROVIDER=claude` - Best OCR accuracy ([Get key](https://console.anthropic.com/settings/keys)) |
-| `OPENAI_API_KEY` | Optional | OpenAI API key when `AI_PROVIDER=openai` ([Get key](https://platform.openai.com/api-keys)) |
+| `AI_PROVIDER` | Optional | Leave unset or `mock` for testing without API keys; set to `groq` to use free Groq vision model |
+| `GEMINI_API_KEY` | Optional | Google Gemini API key - **FREE** with high limits ([Get key](https://aistudio.google.com/apikey)) |
+| `GEMINI_MODEL` | Optional | Primary Gemini model (default: `gemini-2.5-flash`) |
+| `GEMINI_FALLBACK_MODEL` | Optional | Fallback Gemini model (default: `gemini-2.5-flash-lite`) |
+| `GROQ_API_KEY` | Optional | Groq API key for `qwen/qwen3.8-27b` vision model - **FREE** ([Get key](https://console.groq.com/keys)) |
+| `ANTHROPIC_API_KEY` | Optional | Anthropic Claude API key (paid, highest quality) |
+| `OPENAI_API_KEY` | Optional | OpenAI GPT-4o API key (paid) |
 | `REVALIDATE_SECRET` | Optional | Secret header (`x-revalidate-secret`) for external `/api/revalidate` webhooks |
 
-**📸 AI Menu Extraction**: See [MENU_EXTRACTION.md](MENU_EXTRACTION.md) for detailed guide on OCR setup, provider comparison, and tips for best results.
+**AI Menu Extraction** uses a fallback chain:
+1. Try primary Gemini model (env `GEMINI_MODEL`, default `gemini-2.5-flash`)
+2. Try fallback Gemini model (env `GEMINI_FALLBACK_MODEL`, default `gemini-2.5-flash-lite`)
+3. Try Groq `qwen/qwen3.8-27b` vision model (if `GROQ_API_KEY` set)
+4. Fall back to mock data in development (error in production)
+
+**Recommended**: Use Groq for free, reliable extraction. Set `AI_PROVIDER=groq` and add your `GROQ_API_KEY`.
+
+See `docs/QUICK_START_GROQ.md` and `docs/PROVIDER_STATUS.md` for details.
 
 ---
 
@@ -227,9 +242,16 @@ This project is private and proprietary. All rights reserved.
 
 ## Project Status
 
-✅ **Production Ready** - Fully migrated to Neon infrastructure
-- 100% Supabase-free
-- Build passing: 20 routes, 0 errors
-- All features tested and working
+🚧 **In Development** - Migrated to Neon infrastructure with AI-powered menu extraction
+
+Recent updates:
+- ✅ 100% Supabase-free migration complete
+- ✅ AI menu extraction with fallback chain (Gemini → Groq)
+- ✅ Client-side image compression (4MB limit)
+- ✅ PDF text extraction for faster processing
+- ✅ File hash-based caching to avoid redundant API calls
+- ✅ Build passing: 20 routes, 0 TypeScript errors
 
 **Repository**: https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform
+
+For detailed migration history, see `docs/` directory.

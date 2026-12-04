@@ -7,6 +7,11 @@ const buckets = new Map<string, Bucket>();
 
 /**
  * Simple in-memory fixed-window rate limiter for serverless/edge route protection.
+ * 
+ * NOTE: This is a best-effort limiter in serverless environments. Each instance maintains
+ * its own in-memory state, so limits are per-instance, not global. For production use
+ * with strict rate limiting requirements, consider a distributed solution like Upstash
+ * Redis or Vercel KV.
  */
 export function checkRateLimit(
   key: string,
