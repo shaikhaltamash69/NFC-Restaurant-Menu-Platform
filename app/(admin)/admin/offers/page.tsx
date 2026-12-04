@@ -22,7 +22,7 @@ async function AdminOffersContent() {
                   ELSE 'all'
                 END,
                 'target_id', COALESCE(ot.category_id, ot.item_id),
-                'created_at', ot.created_at
+                'created_at', o.created_at
               )
             ) FILTER (WHERE ot.id IS NOT NULL) as targets
      FROM public.offers o
