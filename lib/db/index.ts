@@ -9,8 +9,13 @@ export function getDb() {
       throw new Error("DATABASE_URL is not configured");
     }
     
+    // Add sslmode=verify-full to suppress SSL mode warning
+    const connectionString = process.env.DATABASE_URL.includes('sslmode=')
+      ? process.env.DATABASE_URL
+      : `${process.env.DATABASE_URL}${process.env.DATABASE_URL.includes('?') ? '&' : '?'}sslmode=verify-full`;
+    
     pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString,
       max: 20,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 2000,
@@ -26,8 +31,13 @@ export function getDirectDb() {
     throw new Error("DATABASE_URL_UNPOOLED is not configured");
   }
   
+  // Add sslmode=verify-full to suppress SSL mode warning
+  const connectionString = process.env.DATABASE_URL_UNPOOLED.includes('sslmode=')
+    ? process.env.DATABASE_URL_UNPOOLED
+    : `${process.env.DATABASE_URL_UNPOOLED}${process.env.DATABASE_URL_UNPOOLED.includes('?') ? '&' : '?'}sslmode=verify-full`;
+  
   return new Pool({
-    connectionString: process.env.DATABASE_URL_UNPOOLED,
+    connectionString,
     max: 1,
   });
 }
