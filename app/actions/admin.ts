@@ -618,7 +618,8 @@ export async function saveDailySpecialAction(input: z.infer<typeof dailySpecialS
     [ctx.restaurant.id]
   );
 
-  // Insert new special
+  // Insert new special - use CURRENT_DATE as SQL keyword if no validDate provided
+  const validDateValue = parsed.validDate || new Date().toISOString().split('T')[0];
   const result = await db.query(
     `INSERT INTO public.daily_specials 
       (restaurant_id, item_id, title, description, image_url, valid_date, expires_at)
@@ -630,7 +631,7 @@ export async function saveDailySpecialAction(input: z.infer<typeof dailySpecialS
       parsed.title,
       parsed.description || "",
       parsed.imageUrl || null,
-      parsed.validDate || "CURRENT_DATE",
+      validDateValue,
       parsed.expiresAt || null,
     ]
   );
