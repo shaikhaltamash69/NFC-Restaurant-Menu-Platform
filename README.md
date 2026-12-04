@@ -6,6 +6,16 @@ Multi-tenant digital restaurant menu platform built with **Next.js (App Router, 
 
 Designed for Indian restaurants (INR formatting, Veg/Non-Veg/Egg/Vegan badges, English + Hindi + Marathi support) with sub-second mobile menu loads from NFC standees and QR fallbacks.
 
+## ✨ Key Features
+
+- 🤖 **AI-Powered Menu Extraction**: Upload a menu photo/PDF → AI extracts categories, dishes, prices, and descriptions automatically ([Quick Start](QUICK_START_GEMINI.md))
+- 📱 **NFC + QR Access**: Tap NFC standee or scan QR to view menu instantly
+- ⚡ **Ultra-Fast Loading**: ISR + `use cache` + tag revalidation for sub-second loads
+- 👨‍💼 **Multi-Tenant**: Unlimited restaurants, each with isolated data and staff
+- 🎨 **Mobile-First**: Optimized for restaurant staff and customer mobile experience
+- 🔒 **Role-Based Access**: Developer console → Owner dashboard → Public menu
+- 🇮🇳 **Indian Restaurant Ready**: ₹ INR prices, diet badges, multilingual support
+
 ---
 
 ## Architecture
