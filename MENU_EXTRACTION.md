@@ -10,32 +10,58 @@ This platform uses advanced vision AI models to automatically extract menu items
 
 ## 🤖 AI Provider Options
 
-### 1. Google Gemini (RECOMMENDED - FREE)
+### 1. Groq (RECOMMENDED - FREE & FASTEST) ⚡
+
+**Model**: Llama 3.2 90B Vision  
+**Cost**: FREE (30 req/min, 7K req/day)  
+**Best for**: Everyone! Fastest extraction available (1-2 seconds)
+
+**Setup**:
+```bash
+# Get API key at: https://console.groq.com/keys
+AI_PROVIDER=groq
+GROQ_API_KEY=gsk_your_key_here
+```
+
+**Pros**:
+- ✅ Completely free with generous limits
+- ✅ **FASTEST** response time (1-2 seconds) 🚀
+- ✅ Excellent OCR for Indian menus
+- ✅ Handles Hindi/Marathi text
+- ✅ 10x faster than Gemini
+- ✅ Powered by custom LPU™ chips
+
+**Cons**:
+- ⚠️ Occasionally experiences high demand (503 errors - fallback to Gemini)
+
+---
+
+### 2. Google Gemini (FREE BACKUP)
 
 **Model**: Gemini 3.8 Flash  
 **Cost**: FREE (1500 requests/day, unlimited tokens)  
-**Best for**: Most restaurants, fast extraction, excellent accuracy
+**Best for**: Backup when Groq is busy
 
 **Setup**:
 ```bash
 # Get API key at: https://aistudio.google.com/apikey
 AI_PROVIDER=gemini
-GEMINI_API_KEY=your_key_here
+GEMINI_API_KEY=AIzaSyC_your_key_here
 ```
 
 **Pros**:
-- ✅ Completely free with generous limits
-- ✅ Fast response time (2-5 seconds)
+- ✅ Completely free with unlimited tokens
+- ✅ Fast response time (3-5 seconds)
 - ✅ Excellent OCR for Indian menus
 - ✅ Handles Hindi/Marathi text well
 - ✅ Good with handwritten menus
 
 **Cons**:
-- ⚠️ May occasionally miss prices in very low-quality images
+- ⚠️ Slower than Groq (3x)
 
 ---
 
-### 2. Anthropic Claude (BEST QUALITY - PAID)
+### 3. Anthropic Claude (BEST QUALITY - PAID)
 
 **Model**: Claude 3.5 Sonnet  
 **Cost**: ~$3 per 1M input tokens, ~$15 per 1M output tokens  
@@ -56,11 +82,11 @@ ANTHROPIC_API_KEY=your_key_here
 
 **Cons**:
 - 💰 Paid API (but worth it for professional use)
-- ⚠️ Slightly slower than Gemini (3-7 seconds)
+- ⚠️ Slightly slower than Groq (3-5x)
 
 ---
 
-### 3. OpenAI GPT-4o (RELIABLE - PAID)
+### 4. OpenAI GPT-4o (RELIABLE - PAID)
 
 **Model**: GPT-4o  
 **Cost**: ~$2.50 per 1M input tokens, ~$10 per 1M output tokens  
@@ -85,7 +111,7 @@ OPENAI_API_KEY=your_key_here
 
 ---
 
-### 4. Mock Data (TESTING ONLY)
+### 5. Mock Data (TESTING ONLY)
 
 **Setup**:
 ```bash

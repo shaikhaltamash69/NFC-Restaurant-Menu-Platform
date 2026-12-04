@@ -108,6 +108,56 @@ SCAN THE ENTIRE IMAGE:
 
 Return ONLY the JSON object. No explanations, no markdown.`;
 
+async function extractWithGroq(
+  base64Data: string,
+  mimeType: string
+): Promise<unknown> {
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) {
+    throw new Error("GROQ_API_KEY is not configured.");
+  }
+
+  // Use Llama 3.2 90B Vision - FREE tier, excellent for OCR
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model: "llama-3.2-90b-vision-preview",
+      response_format: { type: "json_object" },
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: EXTRACTION_PROMPT },
+            {
+              type: "image_url",
+              image_url: {
+                url: `data:${mimeType};base64,${base64Data}`,
+              },
+            },
+          ],
+        },
+      ],
+      temperature: 0.1,
+      max_tokens: 4096,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Groq extraction error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const json = (await res.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  const text = json.choices?.[0]?.message?.content ?? "";
+  return JSON.parse(text);
+}
+
 async function extractWithGemini(
   base64Data: string,
   mimeType: string
@@ -311,9 +361,10 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
 
 /**
  * Single swappable entrypoint for menu digitization.
- * Supports AI_PROVIDER=gemini | openai | claude | mock (defaults to mock when keys absent).
+ * Supports AI_PROVIDER=groq | gemini | openai | claude | mock (defaults to mock when keys absent).
  * 
  * RECOMMENDED PROVIDERS:
+ * - groq: Groq Llama 3.2 90B Vision (FREE, fastest, excellent OCR) - **RECOMMENDED**
  * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast)
  * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
  * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
@@ -329,7 +380,10 @@ export async function extractMenuFromImage(input: {
 
   let raw: unknown;
   
-  if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
+  if (configuredProvider === "groq" && process.env.GROQ_API_KEY) {
+    console.log("[Menu Extraction] Using Groq Llama 3.2 90B Vision");
+    raw = await extractWithGroq(base64Data, input.mimeType);
+  } else if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
     console.log("[Menu Extraction] Using Google Gemini 3.8 Flash");
     raw = await extractWithGemini(base64Data, input.mimeType);
   } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
