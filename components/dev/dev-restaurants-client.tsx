@@ -368,7 +368,7 @@ export function DevRestaurantsClient({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="wiz-owner">Owner Email (sends Supabase invite)</Label>
+            <Label htmlFor="wiz-owner">Owner Email (must sign up at /login first)</Label>
             <Input
               id="wiz-owner"
               type="email"
