@@ -1,4 +1,4 @@
-"use server";
+﻿"use server";
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -765,6 +765,20 @@ export async function toggleOfferAction(offerId: string, isActive: boolean) {
 // ============================================================================
 // Restaurant Profile
 // ============================================================================
+
+// Helper to auto-prefix https:// if scheme is missing, and accept empty strings
+const urlOrEmpty = z.preprocess(
+  (val) => {
+    if (typeof val !== "string" || val === "") return "";
+    // If it looks like a URL without scheme, add https://
+    if (!/^https?:\/\//i.test(val)) {
+      return `https://${val}`;
+    }
+    return val;
+  },
+  z.string().url().or(z.literal(""))
+);
+
 const profileSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(600).optional(),
@@ -773,9 +787,9 @@ const profileSchema = z.object({
   city: z.string().max(60).optional(),
   phone: z.string().max(20).optional(),
   whatsapp: z.string().max(20).optional(),
-  googleMapsUrl: z.string().url().nullable().optional(),
-  instagramUrl: z.string().url().nullable().optional(),
-  websiteUrl: z.string().url().nullable().optional(),
+  googleMapsUrl: urlOrEmpty.nullable().optional(),
+  instagramUrl: urlOrEmpty.nullable().optional(),
+  websiteUrl: urlOrEmpty.nullable().optional(),
   logoUrl: z.string().nullable().optional(),
   coverUrl: z.string().nullable().optional(),
   themeColor: z.string().optional(),
@@ -785,47 +799,60 @@ const profileSchema = z.object({
 export async function updateRestaurantProfileAction(input: z.infer<typeof profileSchema>) {
   const ctx = await requireAdminContext();
   assertOwnerOrDev(ctx.effectiveRole);
-  const parsed = profileSchema.parse(input);
-  const db = getDb();
+  
+  try {
+    const parsed = profileSchema.parse(input);
+    const db = getDb();
 
-  const theme = {
-    primary: parsed.themeColor || "#d97706",
-    font: parsed.themeFont || "inter",
-  };
+    const theme = {
+      primary: parsed.themeColor || "#d97706",
+      font: parsed.themeFont || "inter",
+    };
 
-  await db.query(
-    `UPDATE public.restaurants 
-     SET name = $1, description = $2, cuisine = $3, address = $4, city = $5,
-         phone = $6, whatsapp = $7, google_maps_url = $8, instagram_url = $9,
-         website_url = $10, logo_url = $11, cover_url = $12, theme = $13, updated_at = NOW()
-     WHERE id = $14`,
-    [
-      parsed.name,
-      parsed.description || "",
-      parsed.cuisine,
-      parsed.address || "",
-      parsed.city || "",
-      parsed.phone || "",
-      parsed.whatsapp || "",
-      parsed.googleMapsUrl || null,
-      parsed.instagramUrl || null,
-      parsed.websiteUrl || null,
-      parsed.logoUrl || null,
-      parsed.coverUrl || null,
-      JSON.stringify(theme),
-      ctx.restaurant.id,
-    ]
-  );
+    await db.query(
+      `UPDATE public.restaurants 
+       SET name = $1, description = $2, cuisine = $3, address = $4, city = $5,
+           phone = $6, whatsapp = $7, google_maps_url = $8, instagram_url = $9,
+           website_url = $10, logo_url = $11, cover_url = $12, theme = $13, updated_at = NOW()
+       WHERE id = $14`,
+      [
+        parsed.name,
+        parsed.description || "",
+        parsed.cuisine,
+        parsed.address || "",
+        parsed.city || "",
+        parsed.phone || "",
+        parsed.whatsapp || "",
+        parsed.googleMapsUrl || null,
+        parsed.instagramUrl || null,
+        parsed.websiteUrl || null,
+        parsed.logoUrl || null,
+        parsed.coverUrl || null,
+        JSON.stringify(theme),
+        ctx.restaurant.id,
+      ]
+    );
 
-  await logAuditEvent({
-    actorId: ctx.auth.userId,
-    restaurantId: ctx.restaurant.id,
-    action: "update",
-    entity: "restaurant",
-    entityId: ctx.restaurant.id,
-    diff: { name: parsed.name },
-  });
+    await logAuditEvent({
+      actorId: ctx.auth.userId,
+      restaurantId: ctx.restaurant.id,
+      action: "update",
+      entity: "restaurant",
+      entityId: ctx.restaurant.id,
+      diff: { name: parsed.name },
+    });
 
-  await revalidateRestaurantCache(ctx.restaurant.id);
-  return { ok: true };
+    await revalidateRestaurantCache(ctx.restaurant.id);
+    return { ok: true };
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      const fieldErrors: Record<string, string> = {};
+      error.issues.forEach((err) => {
+        const field = err.path.join(".");
+        fieldErrors[field] = err.message;
+      });
+      return { ok: false, errors: fieldErrors };
+    }
+    throw error;
+  }
 }
