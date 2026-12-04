@@ -148,14 +148,24 @@ async function extractWithGroq(
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Groq extraction error (${res.status}): ${errText.slice(0, 200)}`);
+    throw new Error(`Groq extraction error (${res.status}): ${errText.slice(0, 300)}`);
   }
 
   const json = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
   const text = json.choices?.[0]?.message?.content ?? "";
-  return JSON.parse(text);
+  
+  if (!text) {
+    throw new Error("Groq returned empty response");
+  }
+  
+  try {
+    return JSON.parse(text);
+  } catch (parseError) {
+    console.error("[Groq] Failed to parse JSON response:", text.slice(0, 500));
+    throw new Error(`Groq returned invalid JSON: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);
+  }
 }
 
 async function extractWithGemini(

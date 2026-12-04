@@ -109,6 +109,9 @@ export async function POST(request: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Menu extraction failed";
     
+    // Log full error for debugging
+    console.error("[Menu Extraction Error]", err);
+    
     if (uploadId) {
       await db.query(
         `UPDATE public.menu_uploads 
