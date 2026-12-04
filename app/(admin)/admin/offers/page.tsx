@@ -16,9 +16,13 @@ async function AdminOffersContent() {
               json_build_object(
                 'id', ot.id,
                 'offer_id', ot.offer_id,
-                'target_type', ot.target_type,
-                'target_id', ot.target_id,
-                'created_at', ot.created_at
+                'target_type', CASE 
+                  WHEN ot.category_id IS NOT NULL THEN 'category'
+                  WHEN ot.item_id IS NOT NULL THEN 'item'
+                  ELSE 'all'
+                END,
+                'target_id', COALESCE(ot.category_id, ot.item_id),
+                'created_at', o.created_at
               )
             ) FILTER (WHERE ot.id IS NOT NULL) as targets
      FROM public.offers o

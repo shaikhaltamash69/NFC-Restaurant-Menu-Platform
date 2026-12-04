@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { logAuditEvent } from "@/lib/audit";
 import { getDb } from "@/lib/db";
@@ -404,6 +405,13 @@ export async function publishDraftItemsAction(restaurantId: string) {
     [restaurantId]
   );
 
+  // Update restaurant status to active if it's draft
+  await db.query(
+    `UPDATE public.restaurants SET status = 'active', updated_at = NOW() 
+     WHERE id = $1 AND status = 'draft'`,
+    [restaurantId]
+  );
+
   await logAuditEvent({
     actorId: authContext.userId,
     restaurantId,
@@ -412,5 +420,9 @@ export async function publishDraftItemsAction(restaurantId: string) {
   });
 
   await revalidateRestaurantCache(restaurantId);
+  
+  // Revalidate the layout to regenerate static params
+  revalidatePath("/", "layout");
+  
   return { ok: true };
 }

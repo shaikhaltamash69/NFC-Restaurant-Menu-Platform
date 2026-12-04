@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { parseMenuCsv, type ExtractedMenu } from "@/lib/menu-extraction";
+import { parseMenuCsv, type ExtractedMenu } from "@/lib/menu-schema";
 import { cn } from "@/lib/utils";
 import type { DietType, MenuItem, MenuUpload, Restaurant } from "@/types/database";
 
@@ -67,6 +67,78 @@ export function DigitizationStudio({
     [existingItems]
   );
 
+  /**
+   * Compress image to max 1600px longest side, JPEG quality 0.8
+   */
+  async function compressImage(file: File): Promise<File> {
+    // Don't compress PDFs or non-images
+    if (!file.type.startsWith("image/")) {
+      return file;
+    }
+    
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        
+        // Calculate new dimensions
+        const maxDim = 1600;
+        let { width, height } = img;
+        
+        if (width <= maxDim && height <= maxDim) {
+          // No compression needed
+          resolve(file);
+          return;
+        }
+        
+        if (width > height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+        
+        // Compress
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Canvas context not available"));
+          return;
+        }
+        
+        ctx.drawImage(img, 0, 0, width, height);
+        
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) {
+              reject(new Error("Image compression failed"));
+              return;
+            }
+            const compressed = new File([blob], file.name, {
+              type: "image/jpeg",
+              lastModified: Date.now(),
+            });
+            resolve(compressed);
+          },
+          "image/jpeg",
+          0.8
+        );
+      };
+      
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("Failed to load image"));
+      };
+      
+      img.src = url;
+    });
+  }
+
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
     setExtracting(true);
@@ -80,13 +152,21 @@ export function DigitizationStudio({
       let lastMime = files[0].type;
 
       for (const file of Array.from(files)) {
-        const localObjUrl = URL.createObjectURL(file);
+        // Check PDF size before upload (can't compress PDFs)
+        if (file.type === "application/pdf" && file.size > 4 * 1024 * 1024) {
+          throw new Error("PDF exceeds 4MB limit. Try compressing it or extracting pages.");
+        }
+        
+        // Compress images if needed
+        const processedFile = await compressImage(file);
+        
+        const localObjUrl = URL.createObjectURL(processedFile);
         lastSignedUrl = localObjUrl;
-        lastMime = file.type;
+        lastMime = processedFile.type;
 
         const formData = new FormData();
         formData.append("restaurantId", restaurant.id);
-        formData.append("file", file);
+        formData.append("file", processedFile);
 
         const res = await fetch("/api/extract-menu", {
           method: "POST",
@@ -523,9 +603,49 @@ export function DigitizationStudio({
                     className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2"
                   >
                     <span className="truncate">{u.file_url}</span>
-                    <Badge variant={u.status === "failed" ? "destructive" : "default"}>
-                      {u.status}
-                    </Badge>
+                    <div className="flex items-center gap-2">
+                      <Badge variant={u.status === "failed" ? "destructive" : "default"}>
+                        {u.status}
+                      </Badge>
+                      {u.status === "failed" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={async () => {
+                            setExtracting(true);
+                            setError(null);
+                            try {
+                              const res = await fetch("/api/extract-menu", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ uploadId: u.id }),
+                              });
+                              const json = await res.json();
+                              if (!res.ok) {
+                                throw new Error(json.error || "Re-extraction failed");
+                              }
+                              setPreviewUrl(json.signedUrl || u.file_url);
+                              setPreviewMime(u.file_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
+                              setUploadId(json.uploadId || u.id);
+                              setExtracted(json.extracted as ExtractedMenu);
+                              setMessage("Re-extraction complete! Review and import as drafts.");
+                              router.refresh();
+                            } catch (err) {
+                              setError(err instanceof Error ? err.message : "Re-extraction failed");
+                            } finally {
+                              setExtracting(false);
+                            }
+                          }}
+                          disabled={extracting}
+                        >
+                          {extracting ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            "Retry"
+                          )}
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 ))}
               </CardContent>

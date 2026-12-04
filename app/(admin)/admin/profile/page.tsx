@@ -2,36 +2,43 @@ import { Suspense } from "react";
 import { ProfileManager } from "@/components/admin/profile-manager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminContext } from "@/lib/auth-context";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/db";
 import type { AuditLog, RestaurantMember } from "@/types/database";
 
 async function AdminProfileContent() {
   const ctx = await requireAdminContext();
-  const supabase = await createClient();
+  const db = getDb();
 
-  const [{ data: membersData }, { data: logsData }] = await Promise.all([
-    supabase
-      .from("restaurant_members")
-      .select("*, profile:profiles(full_name)")
-      .eq("restaurant_id", ctx.restaurant.id),
-    supabase
-      .from("audit_log")
-      .select("*")
-      .eq("restaurant_id", ctx.restaurant.id)
-      .order("created_at", { ascending: false })
-      .limit(15),
+  const [membersResult, logsResult] = await Promise.all([
+    db.query(
+      `SELECT rm.*, p.full_name
+       FROM public.restaurant_members rm
+       LEFT JOIN public.profiles p ON p.id = rm.user_id
+       WHERE rm.restaurant_id = $1
+       ORDER BY rm.created_at DESC`,
+      [ctx.restaurant.id]
+    ),
+    db.query(
+      `SELECT *
+       FROM public.audit_log
+       WHERE restaurant_id = $1
+       ORDER BY created_at DESC
+       LIMIT 15`,
+      [ctx.restaurant.id]
+    ),
   ]);
 
-  const members = (membersData ?? []) as Array<
-    RestaurantMember & { profile?: { full_name: string | null } }
-  >;
+  const members = membersResult.rows.map((row: any) => ({
+    ...row,
+    profile: { full_name: row.full_name },
+  }));
 
   return (
     <ProfileManager
       restaurant={ctx.restaurant}
       effectiveRole={ctx.effectiveRole}
       members={members}
-      auditLogs={(logsData ?? []) as AuditLog[]}
+      auditLogs={logsResult.rows as AuditLog[]}
     />
   );
 }

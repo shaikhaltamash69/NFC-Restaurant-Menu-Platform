@@ -91,6 +91,7 @@ export function ProfileManager({
   const [uploading, setUploading] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [showPreview, setShowPreview] = React.useState(false);
 
   async function handleUpload(
@@ -115,8 +116,9 @@ export function ProfileManager({
     setSaving(true);
     setMsg(null);
     setError(null);
+    setFieldErrors({});
     try {
-      await updateRestaurantProfileAction({
+      const result = await updateRestaurantProfileAction({
         name,
         description,
         cuisine: cuisineText.split(",").map(s => s.trim()).filter(Boolean),
@@ -132,8 +134,14 @@ export function ProfileManager({
         themeColor: primaryColor,
         themeFont: font,
       });
-      setMsg("Restaurant profile updated & menu revalidated!");
-      router.refresh();
+      
+      if (result.ok) {
+        setMsg("Restaurant profile updated & menu revalidated!");
+        router.refresh();
+      } else if (result.errors) {
+        setFieldErrors(result.errors);
+        setError("Please fix validation errors below");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save profile");
     } finally {
@@ -441,7 +449,11 @@ export function ProfileManager({
                   disabled={isStaffOnly}
                   value={googleMapsUrl}
                   onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                  className={fieldErrors.googleMapsUrl ? "border-red-500" : ""}
                 />
+                {fieldErrors.googleMapsUrl && (
+                  <p className="text-xs text-red-600">{fieldErrors.googleMapsUrl}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rest-ig">Instagram URL</Label>
@@ -450,7 +462,11 @@ export function ProfileManager({
                   disabled={isStaffOnly}
                   value={instagramUrl}
                   onChange={(e) => setInstagramUrl(e.target.value)}
+                  className={fieldErrors.instagramUrl ? "border-red-500" : ""}
                 />
+                {fieldErrors.instagramUrl && (
+                  <p className="text-xs text-red-600">{fieldErrors.instagramUrl}</p>
+                )}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rest-web">Website URL</Label>
@@ -459,7 +475,11 @@ export function ProfileManager({
                   disabled={isStaffOnly}
                   value={websiteUrl}
                   onChange={(e) => setWebsiteUrl(e.target.value)}
+                  className={fieldErrors.websiteUrl ? "border-red-500" : ""}
                 />
+                {fieldErrors.websiteUrl && (
+                  <p className="text-xs text-red-600">{fieldErrors.websiteUrl}</p>
+                )}
               </div>
             </div>
 

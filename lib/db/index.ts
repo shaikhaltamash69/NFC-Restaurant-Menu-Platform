@@ -16,9 +16,9 @@ export function getDb() {
     
     pool = new Pool({
       connectionString,
-      max: 20,
+      max: 5,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 2000,
+      connectionTimeoutMillis: 10000,
     });
   }
   

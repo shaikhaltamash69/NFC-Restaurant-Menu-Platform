@@ -1,9 +1,9 @@
 "use client";
 
-import { createClient } from "@/lib/supabase/client";
+import { uploadRestaurantImageAction } from "@/app/actions/upload";
 import { sanitizeFilename } from "@/lib/utils";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -20,7 +20,7 @@ export async function compressImageToWebP(
     throw new Error("Unsupported image format. Please use JPG, PNG, or WebP.");
   }
   if (file.size > MAX_FILE_BYTES) {
-    throw new Error("Image must be smaller than 10MB.");
+    throw new Error("Image must be smaller than 4MB.");
   }
 
   const bitmap = await createImageBitmap(file);
@@ -51,21 +51,24 @@ export async function uploadRestaurantImage(
   file: File
 ): Promise<string> {
   const compressed = await compressImageToWebP(file);
-  const supabase = createClient();
-  const baseName = sanitizeFilename(file.name.replace(/\.[^.]+$/, ""));
-  const path = `${restaurantId}/${folder}/${Date.now()}-${baseName}.webp`;
+  
+  // Convert to base64 data URL
+  const arrayBuffer = await compressed.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+  const base64 = btoa(String.fromCharCode(...bytes));
+  const dataUrl = `data:image/webp;base64,${base64}`;
 
-  const { error } = await supabase.storage
-    .from("restaurant-assets")
-    .upload(path, compressed, {
-      contentType: "image/webp",
-      upsert: false,
-    });
+  const result = await uploadRestaurantImageAction({
+    restaurantId,
+    folder,
+    fileData: dataUrl,
+    fileName: file.name,
+    mimeType: "image/webp",
+  });
 
-  if (error) {
-    throw new Error(error.message);
+  if ("error" in result) {
+    throw new Error(result.error);
   }
 
-  const { data } = supabase.storage.from("restaurant-assets").getPublicUrl(path);
-  return data.publicUrl;
+  return result.url;
 }

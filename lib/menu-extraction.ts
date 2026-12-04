@@ -1,64 +1,11 @@
-import { z } from "zod";
-import type { DietType } from "@/types/database";
-
-// Dynamic import for pdf-parse (server-side only)
-let pdfParse: any = null;
-
-export const extractedVariantSchema = z.object({
-  label: z.string().min(1).max(60),
-  price: z.number().min(0),
-});
-
-export const extractedItemSchema = z.object({
-  name: z.string().min(1).max(160),
-  description: z.string().max(600).optional().default(""),
-  price: z.number().min(0),
-  diet: z.enum(["veg", "non_veg", "egg", "vegan"]).default("veg"),
-  variants: z.array(extractedVariantSchema).default([]),
-  confidence_notes: z.array(z.string()).default([]),
-});
-
-export const extractedCategorySchema = z.object({
-  name: z.string().min(1).max(120),
-  items: z.array(extractedItemSchema).default([]),
-});
-
-export const extractedMenuSchema = z.object({
-  categories: z.array(extractedCategorySchema).min(1),
-});
-
-export type ExtractedVariant = z.infer<typeof extractedVariantSchema>;
-export type ExtractedItem = z.infer<typeof extractedItemSchema>;
-export type ExtractedCategory = z.infer<typeof extractedCategorySchema>;
-export type ExtractedMenu = z.infer<typeof extractedMenuSchema>;
-
-/**
- * Flags suspicious rows in extracted menu data (missing price, weird characters,
- * or empty descriptions) so the human reviewer sees warnings before importing.
- */
-export function annotateConfidenceFlags(menu: ExtractedMenu): ExtractedMenu {
-  return {
-    categories: menu.categories.map((cat) => ({
-      ...cat,
-      items: cat.items.map((item) => {
-        const flags = new Set<string>(item.confidence_notes ?? []);
-        if (!item.price || item.price <= 0) {
-          flags.add("Missing or zero price");
-        }
-        if (/[^a-zA-Z0-9\s&'(),.\-\/₹]/.test(item.name)) {
-          flags.add("Unusual characters in name");
-        }
-        if (item.name.trim().length < 3) {
-          flags.add("Very short item name");
-        }
-        return {
-          ...item,
-          confidence_notes: Array.from(flags),
-        };
-      }),
-    })),
-  };
-}
+import "server-only";
+import { createHash } from "crypto";
+import { getDb } from "./db";
+import {
+  extractedMenuSchema,
+  annotateConfidenceFlags,
+  type ExtractedMenu,
+} from "./menu-schema";
 
 const EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
 
@@ -97,19 +44,9 @@ CRITICAL RULES:
    - "vegan": explicitly vegan or plant-based
 5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
 6. CATEGORIES: Group dishes under correct section headers (Starters, Mains, Breads, Rice, Desserts, Beverages, etc.)
-7. CONFIDENCE NOTES: Flag issues:
-   - "Missing price - needs manual review"
-   - "Blurry text - verify name"
-   - "Ambiguous variant pricing"
-   - "Diet type unclear"
+7. CONFIDENCE NOTES: Flag issues.
 
-SCAN THE ENTIRE IMAGE:
-- Don't skip sections or dishes
-- Capture footer notes (delivery info, special instructions)
-- If menu spans multiple columns, extract left-to-right, top-to-bottom
-- If handwritten or low quality, do your best and flag uncertainty
-
-Return ONLY the JSON object. No explanations, no markdown.`;
+SCAN THE ENTIRE IMAGE. Return ONLY the JSON object. No explanations, no markdown.`;
 
 const TEXT_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
 
@@ -142,23 +79,10 @@ OUTPUT FORMAT (strict JSON only, no markdown, no code fences):
 CRITICAL RULES:
 1. ACCURACY: Extract exact text. Don't hallucinate dish names or prices.
 2. PRICES: Extract exact prices. If a price is illegible/missing, set to 0 and add "Missing price - needs manual review" to confidence_notes.
-3. VARIANTS: If multiple sizes exist (Half/Full, Small/Medium/Large, Regular/Family Pack), create variant objects with their prices.
-4. DIET TYPE: Determine from dish name, keywords, or ingredients:
-   - "veg": paneer, vegetables, dal, aloo, gobi, mushroom
-   - "non_veg": chicken, mutton, lamb, fish, prawn, seafood, keema
-   - "egg": egg-based dishes
-   - "vegan": explicitly vegan or plant-based
+3. VARIANTS: If multiple sizes exist, create variant objects with their prices.
+4. DIET TYPE: Determine from dish name, keywords, or ingredients.
 5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
-6. CATEGORIES: Group dishes under correct section headers (Starters, Mains, Breads, Rice, Desserts, Beverages, etc.)
-7. CONFIDENCE NOTES: Flag issues:
-   - "Missing price - needs manual review"
-   - "Diet type unclear"
-   - "Ambiguous variant pricing"
-
-SCAN THE ENTIRE TEXT:
-- Don't skip sections or dishes
-- Capture footer notes (delivery info, special instructions)
-- If menu has multiple columns, extract everything
+6. CATEGORIES: Group dishes under correct section headers.
 
 Return ONLY the JSON object. No explanations, no markdown.
 
@@ -168,34 +92,220 @@ MENU TEXT:
 ---`;
 
 /**
- * Extract text from PDF buffer
+ * Extract text from PDF buffer using pdf-parse v2 API
  */
 async function extractTextFromPdf(bytes: Uint8Array): Promise<string> {
   try {
-    // Lazy load pdf-parse only when needed (server-side only)
-    if (!pdfParse) {
-      const module: any = await import("pdf-parse");
-      // pdf-parse might export as default or as a named export
-      pdfParse = module.default || module || (module as any).PDFExtract;
-    }
-    
-    const data = await pdfParse(Buffer.from(bytes));
-    return data.text.trim();
+    const { PDFParse } = await import("pdf-parse");
+    const parser = new PDFParse({ data: Buffer.from(bytes) });
+    const result = await parser.getText();
+    await parser.destroy();
+    return result.text.trim();
   } catch (error) {
     throw new Error(`PDF text extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
 
+/**
+ * Compute SHA-256 hash of file bytes for caching
+ */
+export function computeFileHash(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+/**
+ * Check cache for existing extraction by file hash and restaurant
+ */
+async function checkExtractionCache(
+  fileHash: string,
+  restaurantId: string
+): Promise<ExtractedMenu | null> {
+  try {
+    const db = getDb();
+    const result = await db.query(
+      `SELECT extracted_json FROM public.menu_uploads
+       WHERE file_hash = $1 AND restaurant_id = $2 AND extracted_json IS NOT NULL
+       LIMIT 1`,
+      [fileHash, restaurantId]
+    );
+    
+    if (result.rows.length > 0) {
+      console.log(`[Menu Extraction] Cache HIT for hash ${fileHash.slice(0, 12)}...`);
+      return result.rows[0].extracted_json as ExtractedMenu;
+    }
+    
+    return null;
+  } catch (error) {
+    console.error("[Menu Extraction] Cache check failed:", error);
+    return null;
+  }
+}
+
+/**
+ * Attempt extraction with retry logic and timeout
+ */
+async function attemptExtraction(
+  providerName: string,
+  extractFn: () => Promise<unknown>,
+  maxAttempts: number = 2
+): Promise<{ success: true; data: unknown } | { success: false; error: string }> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 25000);
+      
+      const data = await Promise.race([
+        extractFn(),
+        new Promise((_, reject) => {
+          controller.signal.addEventListener("abort", () =>
+            reject(new Error("Request timeout after 25s"))
+          );
+        }),
+      ]);
+      
+      clearTimeout(timeoutId);
+      
+      // Strip ```json fences if present
+      let cleaned = typeof data === "string" ? data : JSON.stringify(data);
+      cleaned = cleaned.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+      
+      // Parse and validate
+      const parsed = JSON.parse(cleaned);
+      const validated = extractedMenuSchema.parse(parsed);
+      
+      console.log(`[Menu Extraction] ✓ ${providerName} succeeded (attempt ${attempt}/${maxAttempts})`);
+      return { success: true, data: validated };
+      
+    } catch (error: any) {
+      const statusMatch = error.message?.match(/\((\d{3})\)/);
+      const status = statusMatch ? parseInt(statusMatch[1]) : 0;
+      
+      // Retry on 429, 500, 503, or timeout
+      const shouldRetry = [429, 500, 503].includes(status) || 
+                         error.message?.includes("timeout");
+      
+      if (shouldRetry && attempt < maxAttempts) {
+        const backoff = attempt === 1 ? 800 : 1600;
+        console.log(`[Menu Extraction] ${providerName} error (${error.message?.slice(0, 100)}), retrying in ${backoff}ms...`);
+        await new Promise(resolve => setTimeout(resolve, backoff));
+        continue;
+      }
+      
+      // Don't retry on other 4xx errors - skip to next provider
+      return { success: false, error: error.message || String(error) };
+    }
+  }
+  
+  return { success: false, error: "Max attempts exceeded" };
+}
+
+/**
+ * Extract using Gemini with header auth
+ */
+async function extractWithGemini(
+  base64Data: string,
+  mimeType: string,
+  model: string
+): Promise<unknown> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [
+            { text: EXTRACTION_PROMPT },
+            { inline_data: { mime_type: mimeType, data: base64Data } },
+          ],
+        },
+      ],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+        topP: 0.95,
+        topK: 40,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const json = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  
+  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  if (!text) throw new Error("Gemini returned empty response");
+  
+  return JSON.parse(text);
+}
+
+/**
+ * Extract using Gemini text-only mode
+ */
+async function extractWithGeminiText(
+  menuText: string,
+  model: string
+): Promise<unknown> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const prompt = TEXT_EXTRACTION_PROMPT.replace('{{MENU_TEXT}}', menuText);
+  
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature: 0.1,
+        topP: 0.95,
+        topK: 40,
+      },
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gemini text error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const json = (await res.json()) as {
+    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+  };
+  
+  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+  if (!text) throw new Error("Gemini returned empty response");
+  
+  return JSON.parse(text);
+}
+
+/**
+ * Extract using Groq (qwen/qwen3.8-27b vision model)
+ */
 async function extractWithGroq(
   base64Data: string,
   mimeType: string
 ): Promise<unknown> {
   const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) {
-    throw new Error("GROQ_API_KEY is not configured.");
-  }
+  if (!apiKey) throw new Error("GROQ_API_KEY not configured");
 
-  // Use Llama 3.2 11B Vision - FREE tier, excellent for OCR
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: {
@@ -203,7 +313,7 @@ async function extractWithGroq(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "llama-3.2-11b-vision-preview",
+      model: "qwen/qwen3.8-27b",
       response_format: { type: "json_object" },
       messages: [
         {
@@ -212,309 +322,55 @@ async function extractWithGroq(
             { type: "text", text: EXTRACTION_PROMPT },
             {
               type: "image_url",
-              image_url: {
-                url: `data:${mimeType};base64,${base64Data}`,
-              },
+              image_url: { url: `data:${mimeType};base64,${base64Data}` },
             },
           ],
         },
       ],
       temperature: 0.1,
-      max_tokens: 4096,
+      max_completion_tokens: 16384,
     }),
   });
 
   if (!res.ok) {
     const errText = await res.text();
-    throw new Error(`Groq extraction error (${res.status}): ${errText.slice(0, 300)}`);
+    throw new Error(`Groq error (${res.status}): ${errText.slice(0, 300)}`);
   }
 
   const json = (await res.json()) as {
     choices?: Array<{ message?: { content?: string } }>;
   };
+  
   const text = json.choices?.[0]?.message?.content ?? "";
+  if (!text) throw new Error("Groq returned empty response");
   
-  if (!text) {
-    throw new Error("Groq returned empty response");
-  }
-  
-  try {
-    return JSON.parse(text);
-  } catch (parseError) {
-    console.error("[Groq] Failed to parse JSON response:", text.slice(0, 500));
-    throw new Error(`Groq returned invalid JSON: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);
-  }
-}
-
-/**
- * Extract from PDF text using Gemini (text-only, faster & cheaper)
- */
-async function extractWithGeminiText(menuText: string): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
-  }
-
-  const model = "gemini-3.8-flash";
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
-
-  const prompt = TEXT_EXTRACTION_PROMPT.replace('{{MENU_TEXT}}', menuText);
-
-  const maxRetries = 3;
-  const retryDelay = 2000;
-  
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-          topP: 0.95,
-          topK: 40,
-        },
-      }),
-    });
-
-    if (res.ok) {
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      return JSON.parse(text);
-    }
-    
-    if (res.status === 503 && attempt < maxRetries) {
-      console.log(`[Gemini Text] 503 error, retrying in ${retryDelay/1000}s (attempt ${attempt}/${maxRetries})...`);
-      await new Promise(resolve => setTimeout(resolve, retryDelay));
-      continue;
-    }
-    
-    const errText = await res.text();
-    throw new Error(`Gemini text extraction error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  
-  throw new Error("Gemini text extraction failed after retries");
-}
-
-async function extractWithGemini(
-  base64Data: string,
-  mimeType: string
-): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
-  }
-
-  // Use Gemini 3.8 Flash - FREE tier, most intelligent Flash model
-  const model = "gemini-3.8-flash"; 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
-
-  // Retry logic for 503 errors (high demand)
-  const maxRetries = 3;
-  const retryDelay = 2000; // 2 seconds
-  
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: EXTRACTION_PROMPT },
-              { inline_data: { mime_type: mimeType, data: base64Data } },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.1,
-          topP: 0.95,
-          topK: 40,
-        },
-      }),
-    });
-
-    if (res.ok) {
-      const json = (await res.json()) as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-      };
-      const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      return JSON.parse(text);
-    }
-    
-    // Handle 503 errors with retry
-    if (res.status === 503 && attempt < maxRetries) {
-      console.log(`[Gemini] 503 error, retrying in ${retryDelay/1000}s (attempt ${attempt}/${maxRetries})...`);
-      await new Promise(resolve => setTimeout(resolve, retryDelay));
-      continue;
-    }
-    
-    // Other errors or final retry attempt failed
-    const errText = await res.text();
-    throw new Error(`Gemini extraction error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  
-  throw new Error("Gemini extraction failed after retries");
-}
-
-async function extractWithOpenAI(
-  base64Data: string,
-  mimeType: string
-): Promise<unknown> {
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    throw new Error("OPENAI_API_KEY is not configured.");
-  }
-
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: "gpt-4o", // Upgraded from gpt-4o-mini for better OCR accuracy
-      response_format: { type: "json_object" },
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: EXTRACTION_PROMPT },
-            {
-              type: "image_url",
-              image_url: { 
-                url: `data:${mimeType};base64,${base64Data}`,
-                detail: "high" // High detail for better OCR
-              },
-            },
-          ],
-        },
-      ],
-      temperature: 0.1,
-      max_tokens: 4096, // Allow for larger menus
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`OpenAI extraction error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
-  const text = json.choices?.[0]?.message?.content ?? "";
   return JSON.parse(text);
 }
 
-async function extractWithClaude(
-  base64Data: string,
-  mimeType: string
-): Promise<unknown> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY is not configured.");
-  }
-
-  const mediaType = mimeType.startsWith("image/") ? mimeType : "image/jpeg";
-
-  const res = await fetch("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-api-key": apiKey,
-      "anthropic-version": "2023-06-01",
-    },
-    body: JSON.stringify({
-      model: "claude-3-5-sonnet-20241022", // Best vision model from Anthropic
-      max_tokens: 4096,
-      temperature: 0.1,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: mediaType,
-                data: base64Data,
-              },
-            },
-            {
-              type: "text",
-              text: EXTRACTION_PROMPT,
-            },
-          ],
-        },
-      ],
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Claude extraction error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const json = (await res.json()) as {
-    content?: Array<{ type: string; text?: string }>;
-  };
-  const text = json.content?.find((c) => c.type === "text")?.text ?? "";
-  
-  // Claude might wrap JSON in markdown code blocks, strip them
-  const cleaned = text.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
-  return JSON.parse(cleaned);
-}
-
+/**
+ * Mock extraction for development
+ */
 function getMockExtractedMenu(filename: string): ExtractedMenu {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("Mock extraction not allowed in production. Configure GEMINI_API_KEY or GROQ_API_KEY.");
+  }
+  
+  if (process.env.AI_PROVIDER !== "mock") {
+    throw new Error("No AI provider configured. Set AI_PROVIDER=mock in development or add API keys.");
+  }
+  
   return {
     categories: [
       {
-        name: "Extracted Starters",
+        name: "Mock Starters",
         items: [
           {
             name: "Crispy Corn Pepper Salt",
-            description: "Sweet corn kernels tossed with cracked black pepper & spring onion.",
+            description: "Mock extracted data - configure AI provider for real extraction",
             price: 220,
             diet: "veg",
             variants: [],
-            confidence_notes: [],
-          },
-          {
-            name: "Tandoori Chicken Tikka (Review Price)",
-            description: `Extracted from ${filename}`,
-            price: 0,
-            diet: "non_veg",
-            variants: [
-              { label: "Half", price: 240 },
-              { label: "Full", price: 420 },
-            ],
-            confidence_notes: ["Price was smudged on source scan"],
-          },
-        ],
-      },
-      {
-        name: "Extracted Mains",
-        items: [
-          {
-            name: "Paneer Lababdar",
-            description: "Rich tomato-cashew gravy with grated cottage cheese.",
-            price: 330,
-            diet: "veg",
-            variants: [],
-            confidence_notes: [],
+            confidence_notes: ["Mock data - not real extraction"],
           },
         ],
       },
@@ -523,149 +379,151 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
 }
 
 /**
- * Single swappable entrypoint for menu digitization.
- * Supports AI_PROVIDER=gemini | claude | openai | mock (defaults to mock when keys absent).
+ * Main extraction entrypoint with fallback chain:
+ * 1. Gemini primary model
+ * 2. Gemini fallback model
+ * 3. Groq qwen/qwen3.8-27b
  * 
- * RECOMMENDED PROVIDERS:
- * - gemini: Google Gemini 3.8 Flash (FREE, excellent OCR, fast) - **RECOMMENDED**
- * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
- * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
- * - mock: Static demo data for testing without API keys
- * 
- * Note: Groq vision models have been decommissioned and are not currently supported.
+ * With hash-based caching to avoid redundant API calls.
  */
 export async function extractMenuFromImage(input: {
   bytes: Uint8Array;
   mimeType: string;
   filename: string;
+  restaurantId?: string;
 }): Promise<ExtractedMenu> {
-  const configuredProvider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
+  // Check cache first if restaurant ID provided
+  if (input.restaurantId) {
+    const fileHash = computeFileHash(input.bytes);
+    const cached = await checkExtractionCache(fileHash, input.restaurantId);
+    if (cached) {
+      return cached;
+    }
+  }
   
-  let raw: unknown;
-  
-  // For PDFs, extract text first then use text-only extraction (faster & more accurate)
+  // Handle PDFs: extract text first, then use text-only models if sufficient
   if (input.mimeType === "application/pdf") {
     console.log("[Menu Extraction] PDF detected, extracting text...");
     const menuText = await extractTextFromPdf(input.bytes);
     
-    if (!menuText || menuText.length < 50) {
-      throw new Error("PDF text extraction returned empty or insufficient content. The PDF might be image-based.");
-    }
-    
-    console.log(`[Menu Extraction] Extracted ${menuText.length} characters from PDF`);
-    
-    // Use text-only extraction
-    if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
-      console.log("[Menu Extraction] Using Google Gemini 3.8 Flash (Text Mode)");
-      raw = await extractWithGeminiText(menuText);
-    } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
-      console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet (Text Mode)");
-      // Claude will use vision mode for now, text-only coming soon
-      const base64Data = Buffer.from(input.bytes).toString("base64");
-      raw = await extractWithClaude(base64Data, input.mimeType);
-    } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
-      console.log("[Menu Extraction] Using OpenAI GPT-4o (Text Mode)");
-      // OpenAI will use vision mode for now, text-only coming soon
-      const base64Data = Buffer.from(input.bytes).toString("base64");
-      raw = await extractWithOpenAI(base64Data, input.mimeType);
-    } else {
-      console.log("[Menu Extraction] Using mock data (no API key configured)");
-      raw = getMockExtractedMenu(input.filename);
-    }
-  } else {
-    // For images, use vision models
-    const base64Data = Buffer.from(input.bytes).toString("base64");
-    
-    if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
-      console.log("[Menu Extraction] Using Google Gemini 3.8 Flash (Vision Mode)");
-      raw = await extractWithGemini(base64Data, input.mimeType);
-    } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
-      console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet");
-      raw = await extractWithClaude(base64Data, input.mimeType);
-    } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
-      console.log("[Menu Extraction] Using OpenAI GPT-4o");
-      raw = await extractWithOpenAI(base64Data, input.mimeType);
-    } else {
-      console.log("[Menu Extraction] Using mock data (no API key configured)");
-      raw = getMockExtractedMenu(input.filename);
-    }
-  }
-
-  const validated = extractedMenuSchema.parse(raw);
-  return annotateConfidenceFlags(validated);
-}
-
-/**
- * Parses CSV fallback rows: category,name,description,price,diet
- */
-export function parseMenuCsv(csvText: string): ExtractedMenu {
-  const lines = csvText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
-  if (lines.length === 0) {
-    throw new Error("CSV is empty.");
-  }
-
-  const catMap = new Map<string, ExtractedItem[]>();
-  const startIdx = lines[0].toLowerCase().startsWith("category,") ? 1 : 0;
-
-  for (let i = startIdx; i < lines.length; i++) {
-    const cols = splitCsvLine(lines[i]);
-    const categoryName = (cols[0] || "General").trim();
-    const name = (cols[1] || "").trim();
-    if (!name) continue;
-
-    const description = (cols[2] || "").trim();
-    const price = Math.max(0, Number(cols[3] || 0) || 0);
-    const rawDiet = (cols[4] || "veg").trim().toLowerCase();
-    const diet: DietType =
-      rawDiet === "non_veg" || rawDiet === "egg" || rawDiet === "vegan"
-        ? rawDiet
-        : "veg";
-
-    const list = catMap.get(categoryName) ?? [];
-    list.push({
-      name,
-      description,
-      price,
-      diet,
-      variants: [],
-      confidence_notes: [],
-    });
-    catMap.set(categoryName, list);
-  }
-
-  const categories: ExtractedCategory[] = Array.from(catMap.entries()).map(
-    ([name, items]) => ({ name, items })
-  );
-
-  const parsed = extractedMenuSchema.parse({ categories });
-  return annotateConfidenceFlags(parsed);
-}
-
-function splitCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
-        current += '"';
-        i++;
-      } else {
-        inQuotes = !inQuotes;
+    // If text is sufficient (>50 chars), use text-only extraction
+    if (menuText && menuText.length >= 50) {
+      console.log(`[Menu Extraction] Extracted ${menuText.length} characters from PDF`);
+      
+      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+      
+      // Try Gemini primary (text)
+      if (process.env.GEMINI_API_KEY) {
+        const result = await attemptExtraction(
+          `Gemini ${geminiPrimary} (text)`,
+          () => extractWithGeminiText(menuText, geminiPrimary)
+        );
+        if (result.success) {
+          return annotateConfidenceFlags(result.data as ExtractedMenu);
+        }
       }
-    } else if (ch === "," && !inQuotes) {
-      result.push(current);
-      current = "";
+      
+      // Try Gemini fallback (text)
+      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
+        const result = await attemptExtraction(
+          `Gemini ${geminiFallback} (text)`,
+          () => extractWithGeminiText(menuText, geminiFallback)
+        );
+        if (result.success) {
+          return annotateConfidenceFlags(result.data as ExtractedMenu);
+        }
+      }
     } else {
-      current += ch;
+      // PDF has insufficient text - treat as image-based PDF
+      console.log("[Menu Extraction] PDF text insufficient (<50 chars), treating as image PDF");
+      const base64Data = Buffer.from(input.bytes).toString("base64");
+      
+      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+      
+      // Try Gemini primary (vision with PDF)
+      if (process.env.GEMINI_API_KEY) {
+        const result = await attemptExtraction(
+          `Gemini ${geminiPrimary} (PDF vision)`,
+          () => extractWithGemini(base64Data, "application/pdf", geminiPrimary)
+        );
+        if (result.success) {
+          return annotateConfidenceFlags(result.data as ExtractedMenu);
+        }
+      }
+      
+      // Try Gemini fallback (vision with PDF)
+      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
+        const result = await attemptExtraction(
+          `Gemini ${geminiFallback} (PDF vision)`,
+          () => extractWithGemini(base64Data, "application/pdf", geminiFallback)
+        );
+        if (result.success) {
+          return annotateConfidenceFlags(result.data as ExtractedMenu);
+        }
+      }
+      
+      // Try Groq (vision)
+      if (process.env.GROQ_API_KEY) {
+        const result = await attemptExtraction(
+          "Groq qwen/qwen3.8-27b",
+          () => extractWithGroq(base64Data, input.mimeType)
+        );
+        if (result.success) {
+          return annotateConfidenceFlags(result.data as ExtractedMenu);
+        }
+      }
+      
+      // All providers failed
+      throw new Error("All AI providers failed or are unavailable");
     }
   }
-  result.push(current);
-  return result;
+  
+  // Handle images: vision models only
+  const base64Data = Buffer.from(input.bytes).toString("base64");
+  const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+  
+  // Try Gemini primary (vision)
+  if (process.env.GEMINI_API_KEY) {
+    const result = await attemptExtraction(
+      `Gemini ${geminiPrimary}`,
+      () => extractWithGemini(base64Data, input.mimeType, geminiPrimary)
+    );
+    if (result.success) {
+      return annotateConfidenceFlags(result.data as ExtractedMenu);
+    }
+  }
+  
+  // Try Gemini fallback (vision)
+  if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
+    const result = await attemptExtraction(
+      `Gemini ${geminiFallback}`,
+      () => extractWithGemini(base64Data, input.mimeType, geminiFallback)
+    );
+    if (result.success) {
+      return annotateConfidenceFlags(result.data as ExtractedMenu);
+    }
+  }
+  
+  // Try Groq (vision)
+  if (process.env.GROQ_API_KEY) {
+    const result = await attemptExtraction(
+      "Groq qwen/qwen3.8-27b",
+      () => extractWithGroq(base64Data, input.mimeType)
+    );
+    if (result.success) {
+      return annotateConfidenceFlags(result.data as ExtractedMenu);
+    }
+  }
+  
+  // All providers failed - check if mock is allowed
+  if (process.env.AI_PROVIDER === "mock" && process.env.NODE_ENV !== "production") {
+    console.log("[Menu Extraction] All providers failed, using mock data");
+    return getMockExtractedMenu(input.filename);
+  }
+  
+  // No providers available or all failed
+  throw new Error("All AI providers failed or are unavailable");
 }
