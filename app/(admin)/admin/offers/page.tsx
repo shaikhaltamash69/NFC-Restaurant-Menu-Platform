@@ -2,35 +2,50 @@ import { Suspense } from "react";
 import { OffersManager } from "@/components/admin/offers-manager";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminContext } from "@/lib/auth-context";
-import { createClient } from "@/lib/supabase/server";
+import { getDb } from "@/lib/db";
 import type { Category, MenuItem, Offer, OfferTarget } from "@/types/database";
 
 async function AdminOffersContent() {
   const ctx = await requireAdminContext();
-  const supabase = await createClient();
+  const db = getDb();
 
-  const [{ data: offersData }, { data: catsData }, { data: itemsData }] =
-    await Promise.all([
-      supabase
-        .from("offers")
-        .select("*, targets:offer_targets(*)")
-        .eq("restaurant_id", ctx.restaurant.id)
-        .order("created_at", { ascending: false }),
-      supabase
-        .from("categories")
-        .select("*")
-        .eq("restaurant_id", ctx.restaurant.id)
-        .is("deleted_at", null)
-        .order("sort_order", { ascending: true }),
-      supabase
-        .from("items")
-        .select("*")
-        .eq("restaurant_id", ctx.restaurant.id)
-        .is("deleted_at", null)
-        .order("name", { ascending: true }),
-    ]);
+  // Get offers with their targets
+  const offersResult = await db.query(
+    `SELECT o.*, 
+            json_agg(
+              json_build_object(
+                'id', ot.id,
+                'offer_id', ot.offer_id,
+                'target_type', ot.target_type,
+                'target_id', ot.target_id,
+                'created_at', ot.created_at
+              )
+            ) FILTER (WHERE ot.id IS NOT NULL) as targets
+     FROM public.offers o
+     LEFT JOIN public.offer_targets ot ON o.id = ot.offer_id
+     WHERE o.restaurant_id = $1
+     GROUP BY o.id
+     ORDER BY o.created_at DESC`,
+    [ctx.restaurant.id]
+  );
 
-  const offers = ((offersData ?? []) as Array<Offer & { targets?: OfferTarget[] }>).map(
+  // Get categories
+  const catsResult = await db.query(
+    `SELECT * FROM public.categories 
+     WHERE restaurant_id = $1 
+     ORDER BY sort_order ASC`,
+    [ctx.restaurant.id]
+  );
+
+  // Get items
+  const itemsResult = await db.query(
+    `SELECT * FROM public.items 
+     WHERE restaurant_id = $1 
+     ORDER BY name ASC`,
+    [ctx.restaurant.id]
+  );
+
+  const offers = (offersResult.rows as Array<Offer & { targets?: OfferTarget[] | null }>).map(
     (o) => ({
       ...o,
       discount_value: Number(o.discount_value),
@@ -42,8 +57,8 @@ async function AdminOffersContent() {
     <OffersManager
       effectiveRole={ctx.effectiveRole}
       initialOffers={offers}
-      categories={(catsData ?? []) as Category[]}
-      items={(itemsData ?? []) as MenuItem[]}
+      categories={catsResult.rows as Category[]}
+      items={itemsResult.rows as MenuItem[]}
     />
   );
 }

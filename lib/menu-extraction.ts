@@ -117,8 +117,8 @@ async function extractWithGemini(
     throw new Error("GEMINI_API_KEY is not configured.");
   }
 
-  // Use Gemini 2.0 Flash (Thinking, Experimental) - best free vision model for structured extraction
-  const model = "gemini-2.0-flash-exp"; 
+  // Use Gemini 1.5 Flash - reliable and fast for structured extraction
+  const model = "gemini-1.5-flash-latest"; 
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
