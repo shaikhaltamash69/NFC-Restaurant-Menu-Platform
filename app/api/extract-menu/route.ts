@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
-import { extractMenuFromImage } from "@/lib/menu-extraction";
+import { extractMenuFromImage, computeFileHash } from "@/lib/menu-extraction";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadMenuFile } from "@/lib/storage";
 import { sanitizeFilename } from "@/lib/utils";
 
-const MAX_BYTES = 10 * 1024 * 1024;
+export const maxDuration = 60;
+
+const MAX_BYTES = 4 * 1024 * 1024; // 4MB (Vercel serverless limit ~4.5MB)
 const ALLOWED_MIME = new Set([
   "image/jpeg",
   "image/png",
@@ -61,12 +63,16 @@ export async function POST(request: NextRequest) {
 
   if (file.size > MAX_BYTES) {
     return NextResponse.json(
-      { error: "File exceeds 10MB limit." },
+      { error: file.type === "application/pdf" 
+        ? "PDF exceeds 4MB limit. Try compressing it or extracting pages."
+        : "Image exceeds 4MB limit." 
+      },
       { status: 400 }
     );
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
+  const fileHash = computeFileHash(bytes);
   const safeName = sanitizeFilename(file.name);
   const storagePath = `${restaurantId}/${Date.now()}-${safeName}`;
 
@@ -76,21 +82,22 @@ export async function POST(request: NextRequest) {
     // Upload to Neon Object Storage
     await uploadMenuFile(storagePath, Buffer.from(bytes), file.type);
 
-    // Insert upload record
+    // Insert upload record with hash
     const uploadResult = await db.query(
       `INSERT INTO public.menu_uploads 
-        (restaurant_id, file_url, file_type, status, uploaded_by)
-       VALUES ($1, $2, $3, $4, $5)
+        (restaurant_id, file_url, file_type, file_hash, status, uploaded_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
-      [restaurantId, storagePath, file.type, "processing", session.user.id]
+      [restaurantId, storagePath, file.type, fileHash, "processing", session.user.id]
     );
     uploadId = uploadResult.rows[0].id;
 
-    // Extract menu
+    // Extract menu (with caching by hash)
     const extracted = await extractMenuFromImage({
       bytes,
       mimeType: file.type,
       filename: safeName,
+      restaurantId,
     });
 
     // Update upload status
@@ -109,8 +116,13 @@ export async function POST(request: NextRequest) {
     const message =
       err instanceof Error ? err.message : "Menu extraction failed";
     
-    // Log full error for debugging
-    console.error("[Menu Extraction Error]", err);
+    // Log full error server-side for debugging
+    console.error("[Menu Extraction Error]", {
+      uploadId,
+      restaurantId,
+      filename: safeName,
+      error: err,
+    });
     
     if (uploadId) {
       await db.query(
@@ -121,6 +133,20 @@ export async function POST(request: NextRequest) {
       );
     }
     
-    return NextResponse.json({ error: message }, { status: 500 });
+    // Return user-friendly error (503) if all providers failed
+    if (message.includes("All AI providers failed") || 
+        message.includes("unavailable") ||
+        message.includes("busy")) {
+      return NextResponse.json(
+        { error: "AI service is busy. Please retry in a minute." },
+        { status: 503 }
+      );
+    }
+    
+    // Other errors
+    return NextResponse.json(
+      { error: "Extraction failed. Please try again." },
+      { status: 500 }
+    );
   }
 }
