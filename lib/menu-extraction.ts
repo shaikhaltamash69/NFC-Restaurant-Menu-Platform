@@ -57,8 +57,11 @@ export function annotateConfidenceFlags(menu: ExtractedMenu): ExtractedMenu {
   };
 }
 
-const EXTRACTION_PROMPT = `You are a restaurant menu digitization assistant for Indian restaurants (prices in INR).
-Extract all categories and menu items from the provided menu image/document into strict JSON matching:
+const EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
+
+TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu image with MAXIMUM ACCURACY.
+
+OUTPUT FORMAT (strict JSON only, no markdown, no code fences):
 {
   "categories": [
     {
@@ -66,20 +69,44 @@ Extract all categories and menu items from the provided menu image/document into
       "items": [
         {
           "name": "Dish Name",
-          "description": "Short description if present, else empty string",
+          "description": "Full description if visible, otherwise empty string",
           "price": 250,
           "diet": "veg" | "non_veg" | "egg" | "vegan",
-          "variants": [{ "label": "Half", "price": 160 }, { "label": "Full", "price": 280 }],
+          "variants": [
+            { "label": "Half", "price": 160 },
+            { "label": "Full", "price": 280 }
+          ],
           "confidence_notes": []
         }
       ]
     }
   ]
 }
-Rules:
-- If a price is unclear or missing, set price to 0 and add "Uncertain price" to confidence_notes.
-- Guess diet ("veg", "non_veg", "egg", "vegan") from dish name/icons.
-- Return ONLY valid JSON, no markdown code fences.`;
+
+CRITICAL RULES:
+1. OCR ACCURACY: Read text VERY carefully. Don't hallucinate dish names or prices.
+2. PRICES: Extract exact prices. If a price is illegible/missing, set to 0 and add "Missing price - needs manual review" to confidence_notes.
+3. VARIANTS: If multiple sizes exist (Half/Full, Small/Medium/Large, Regular/Family Pack), create variant objects with their prices.
+4. DIET TYPE: Determine from dish name, icons (🟢=veg, 🔴=non-veg, 🟡=egg), or ingredients:
+   - "veg": paneer, vegetables, dal, aloo, gobi, mushroom
+   - "non_veg": chicken, mutton, lamb, fish, prawn, seafood, keema
+   - "egg": egg-based dishes
+   - "vegan": explicitly vegan or plant-based
+5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
+6. CATEGORIES: Group dishes under correct section headers (Starters, Mains, Breads, Rice, Desserts, Beverages, etc.)
+7. CONFIDENCE NOTES: Flag issues:
+   - "Missing price - needs manual review"
+   - "Blurry text - verify name"
+   - "Ambiguous variant pricing"
+   - "Diet type unclear"
+
+SCAN THE ENTIRE IMAGE:
+- Don't skip sections or dishes
+- Capture footer notes (delivery info, special instructions)
+- If menu spans multiple columns, extract left-to-right, top-to-bottom
+- If handwritten or low quality, do your best and flag uncertainty
+
+Return ONLY the JSON object. No explanations, no markdown.`;
 
 async function extractWithGemini(
   base64Data: string,
@@ -90,7 +117,9 @@ async function extractWithGemini(
     throw new Error("GEMINI_API_KEY is not configured.");
   }
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
+  // Use Gemini 2.0 Flash (Thinking, Experimental) - best free vision model for structured extraction
+  const model = "gemini-2.0-flash-exp"; 
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
     apiKey
   )}`;
 
@@ -109,6 +138,8 @@ async function extractWithGemini(
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0.1,
+        topP: 0.95,
+        topK: 40,
       },
     }),
   });
@@ -141,7 +172,7 @@ async function extractWithOpenAI(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify({
-      model: "gpt-4o-mini",
+      model: "gpt-4o", // Upgraded from gpt-4o-mini for better OCR accuracy
       response_format: { type: "json_object" },
       messages: [
         {
@@ -150,12 +181,16 @@ async function extractWithOpenAI(
             { type: "text", text: EXTRACTION_PROMPT },
             {
               type: "image_url",
-              image_url: { url: `data:${mimeType};base64,${base64Data}` },
+              image_url: { 
+                url: `data:${mimeType};base64,${base64Data}`,
+                detail: "high" // High detail for better OCR
+              },
             },
           ],
         },
       ],
       temperature: 0.1,
+      max_tokens: 4096, // Allow for larger menus
     }),
   });
 
@@ -169,6 +204,65 @@ async function extractWithOpenAI(
   };
   const text = json.choices?.[0]?.message?.content ?? "";
   return JSON.parse(text);
+}
+
+async function extractWithClaude(
+  base64Data: string,
+  mimeType: string
+): Promise<unknown> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    throw new Error("ANTHROPIC_API_KEY is not configured.");
+  }
+
+  const mediaType = mimeType.startsWith("image/") ? mimeType : "image/jpeg";
+
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-3-5-sonnet-20241022", // Best vision model from Anthropic
+      max_tokens: 4096,
+      temperature: 0.1,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: mediaType,
+                data: base64Data,
+              },
+            },
+            {
+              type: "text",
+              text: EXTRACTION_PROMPT,
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Claude extraction error (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const json = (await res.json()) as {
+    content?: Array<{ type: string; text?: string }>;
+  };
+  const text = json.content?.find((c) => c.type === "text")?.text ?? "";
+  
+  // Claude might wrap JSON in markdown code blocks, strip them
+  const cleaned = text.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim();
+  return JSON.parse(cleaned);
 }
 
 function getMockExtractedMenu(filename: string): ExtractedMenu {
@@ -217,7 +311,13 @@ function getMockExtractedMenu(filename: string): ExtractedMenu {
 
 /**
  * Single swappable entrypoint for menu digitization.
- * Supports AI_PROVIDER=gemini | openai | mock (defaults to mock when keys absent).
+ * Supports AI_PROVIDER=gemini | openai | claude | mock (defaults to mock when keys absent).
+ * 
+ * RECOMMENDED PROVIDERS:
+ * - gemini: Google Gemini 2.0 Flash (FREE, excellent OCR, fast)
+ * - claude: Anthropic Claude 3.5 Sonnet (PAID, best accuracy, highest quality)
+ * - openai: OpenAI GPT-4o (PAID, reliable, good for complex layouts)
+ * - mock: Static demo data for testing without API keys
  */
 export async function extractMenuFromImage(input: {
   bytes: Uint8Array;
@@ -228,11 +328,18 @@ export async function extractMenuFromImage(input: {
   const base64Data = Buffer.from(input.bytes).toString("base64");
 
   let raw: unknown;
+  
   if (configuredProvider === "gemini" && process.env.GEMINI_API_KEY) {
+    console.log("[Menu Extraction] Using Google Gemini 2.0 Flash");
     raw = await extractWithGemini(base64Data, input.mimeType);
+  } else if (configuredProvider === "claude" && process.env.ANTHROPIC_API_KEY) {
+    console.log("[Menu Extraction] Using Anthropic Claude 3.5 Sonnet");
+    raw = await extractWithClaude(base64Data, input.mimeType);
   } else if (configuredProvider === "openai" && process.env.OPENAI_API_KEY) {
+    console.log("[Menu Extraction] Using OpenAI GPT-4o");
     raw = await extractWithOpenAI(base64Data, input.mimeType);
   } else {
+    console.log("[Menu Extraction] Using mock data (no API key configured)");
     raw = getMockExtractedMenu(input.filename);
   }
 

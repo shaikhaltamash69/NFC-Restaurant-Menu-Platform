@@ -38,10 +38,13 @@ cp .env.example .env.local
 | `NEON_BRANCH` | Auto | Current branch name (auto-injected) |
 | `NEON_BRANCH_ID` | Auto | Current branch ID (auto-injected) |
 | `NEXT_PUBLIC_APP_URL` | Yes | Canonical URL (e.g. `https://menu.yourdomain.in`) |
-| `AI_PROVIDER` | Optional | `gemini`, `openai`, or `mock` (defaults to `mock` when API keys are not set) |
-| `GEMINI_API_KEY` | Optional | Google Gemini API key when `AI_PROVIDER=gemini` |
-| `OPENAI_API_KEY` | Optional | OpenAI API key when `AI_PROVIDER=openai` |
+| `AI_PROVIDER` | Optional | `gemini` (FREE, recommended), `claude` (best quality), `openai`, or `mock` (defaults to `mock` when API keys are not set) |
+| `GEMINI_API_KEY` | Optional | Google Gemini API key when `AI_PROVIDER=gemini` - **FREE** with 1500 requests/day ([Get key](https://aistudio.google.com/apikey)) |
+| `ANTHROPIC_API_KEY` | Optional | Anthropic Claude API key when `AI_PROVIDER=claude` - Best OCR accuracy ([Get key](https://console.anthropic.com/settings/keys)) |
+| `OPENAI_API_KEY` | Optional | OpenAI API key when `AI_PROVIDER=openai` ([Get key](https://platform.openai.com/api-keys)) |
 | `REVALIDATE_SECRET` | Optional | Secret header (`x-revalidate-secret`) for external `/api/revalidate` webhooks |
+
+**📸 AI Menu Extraction**: See [MENU_EXTRACTION.md](MENU_EXTRACTION.md) for detailed guide on OCR setup, provider comparison, and tips for best results.
 
 ---
 
