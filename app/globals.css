@@ -110,6 +110,28 @@ html {
   html {
     transition: none;
   }
+  
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Category navigation edge fade on mobile */
+.category-nav-scroll {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 16px,
+    black calc(100% - 16px),
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 16px,
+    black calc(100% - 16px),
+    transparent
+  );
 }
 
 body {

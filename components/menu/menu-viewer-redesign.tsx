@@ -143,7 +143,13 @@ export function MenuViewerRedesign({
       setActiveId(catId);
       const el = document.querySelector(`[data-section-id="${catId}"]`);
       if (el) {
-        el.scrollIntoView({ behavior: "auto", block: "start" });
+        const prefersReducedMotion = window.matchMedia(
+          "(prefers-reduced-motion: reduce)"
+        ).matches;
+        el.scrollIntoView({
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+          block: "start",
+        });
       }
     },
     [setActiveId]
@@ -176,6 +182,9 @@ export function MenuViewerRedesign({
     document.documentElement.style.setProperty("--brand-soft", softer);
   }, [primaryColor]);
 
+  // Shared container class
+  const container = "mx-auto w-full px-4 sm:px-6 max-w-2xl lg:max-w-6xl";
+
   return (
     <div className="min-h-screen bg-background text-text">
       {/* Offer announcement popup */}
@@ -186,10 +195,19 @@ export function MenuViewerRedesign({
         />
       )}
 
-      {/* Hero */}
-      <div className="relative">
+      {/* Header - overlays hero */}
+      <MenuHeader
+        restaurantName={restaurant.name}
+        lang={lang}
+        onLangChange={setLang}
+        onShare={handleShare}
+        shareCopied={shareCopied}
+      />
+
+      {/* Hero with data-hero attribute for IntersectionObserver */}
+      <div data-hero className="relative">
         {restaurant.cover_url ? (
-          <div className="relative h-48 sm:h-56 w-full overflow-hidden">
+          <div className="relative h-32 sm:h-48 lg:h-72 w-full overflow-hidden">
             <Image
               src={restaurant.cover_url}
               alt=""
@@ -198,45 +216,77 @@ export function MenuViewerRedesign({
               sizes="100vw"
               className="object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
           </div>
         ) : (
           <div
-            className="h-32 w-full"
+            className="h-32 sm:h-40 lg:h-56 w-full"
             style={{
               background: `linear-gradient(135deg, ${primaryColor} 0%, #18181b 100%)`,
             }}
           />
         )}
 
-        <div className="mx-auto max-w-2xl px-4 relative">
-          <div className="relative -mt-12 flex items-end gap-3 mb-4">
-            <div className="relative h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden">
-              {restaurant.logo_url ? (
-                <Image
-                  src={restaurant.logo_url}
-                  alt=""
-                  fill
-                  sizes="80px"
-                  className="object-cover"
-                />
-              ) : (
-                <div
-                  className="w-full h-full flex items-center justify-center text-2xl font-bold"
-                  style={{ color: primaryColor }}
-                >
-                  {restaurant.name.charAt(0).toUpperCase()}
+        <div className={container}>
+          <div className="relative -mt-12 lg:flex lg:items-end lg:justify-between lg:gap-6">
+            <div className="flex items-end gap-3 mb-4 lg:mb-0">
+              <div className="relative h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden">
+                {restaurant.logo_url ? (
+                  <Image
+                    src={restaurant.logo_url}
+                    alt=""
+                    fill
+                    sizes="80px"
+                    className="object-cover"
+                  />
+                ) : (
+                  <div
+                    className="w-full h-full flex items-center justify-center text-2xl font-bold"
+                    style={{ color: primaryColor }}
+                  >
+                    {restaurant.name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </div>
+              <div className="pb-1 min-w-0">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {restaurant.name}
+                </h1>
+                {restaurant.cuisine && restaurant.cuisine.length > 0 && (
+                  <p className="text-sm text-text-muted">
+                    {restaurant.cuisine.join(" • ")}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Info chips on right side on desktop */}
+            <div className="flex flex-wrap gap-2 mb-4 lg:mb-0 lg:pb-1">
+              {restaurant.address && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs">
+                  <MapPin className="h-3.5 w-3.5" />
+                  {restaurant.city}
                 </div>
               )}
-            </div>
-            <div className="pb-1 min-w-0 flex-1">
-              <h1 className="text-2xl font-bold tracking-tight">
-                {restaurant.name}
-              </h1>
-              {restaurant.cuisine && restaurant.cuisine.length > 0 && (
-                <p className="text-sm text-text-muted">
-                  {restaurant.cuisine.join(" • ")}
-                </p>
+              {restaurant.phone && (
+                <a
+                  href={`tel:${restaurant.phone}`}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
+                >
+                  <Phone className="h-3.5 w-3.5" />
+                  Call
+                </a>
+              )}
+              {restaurant.website_url && (
+                <a
+                  href={restaurant.website_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Website
+                </a>
               )}
             </div>
           </div>
@@ -246,60 +296,29 @@ export function MenuViewerRedesign({
               {restaurant.description}
             </p>
           )}
-
-          {/* Quick info chips */}
-          <div className="flex flex-wrap gap-2 mb-4">
-            {restaurant.address && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs">
-                <MapPin className="h-3.5 w-3.5" />
-                {restaurant.city}
-              </div>
-            )}
-            {restaurant.phone && (
-              <a
-                href={`tel:${restaurant.phone}`}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
-              >
-                <Phone className="h-3.5 w-3.5" />
-                Call
-              </a>
-            )}
-            {restaurant.website_url && (
-              <a
-                href={restaurant.website_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                Website
-              </a>
-            )}
-          </div>
         </div>
       </div>
 
-      {/* Sticky header */}
-      <MenuHeader
-        restaurantName={restaurant.name}
-        lang={lang}
-        onLangChange={setLang}
-        onShare={handleShare}
-        shareCopied={shareCopied}
-      />
-
       {/* Offers */}
-      {activeOffers.length > 0 && <OfferCarousel offers={activeOffers} />}
+      {activeOffers.length > 0 && (
+        <div className={container}>
+          <OfferCarousel offers={activeOffers} />
+        </div>
+      )}
 
       {/* Filters */}
-      <FilterBar
-        filters={filters}
-        onToggleFilter={toggleFilter}
-        onSearchChange={setSearch}
-        onClearFilters={clearFilters}
-        hasActiveFilters={hasActiveFilters}
-        resultCount={filteredCount}
-      />
+      <div className="bg-background border-b border-border">
+        <div className={container}>
+          <FilterBar
+            filters={filters}
+            onToggleFilter={toggleFilter}
+            onSearchChange={setSearch}
+            onClearFilters={clearFilters}
+            hasActiveFilters={hasActiveFilters}
+            resultCount={filteredCount}
+          />
+        </div>
+      </div>
 
       {/* Category nav */}
       {visibleCategories.length > 0 && (
@@ -311,49 +330,73 @@ export function MenuViewerRedesign({
         />
       )}
 
-      {/* Items */}
-      <main className="mx-auto max-w-2xl px-4 py-6">
+      {/* Items - Desktop 2-column layout with sidebar */}
+      <main className={`${container} py-6`}>
         {visibleCategories.length === 0 ? (
           <MenuEmptyState onClearFilters={clearFilters} />
         ) : (
-          <div className="space-y-8">
-            {visibleCategories.map((cat, catIdx) => {
-              const catItems = filteredItemsByCategory.get(cat.id) ?? [];
-              return (
-                <section
-                  key={cat.id}
-                  ref={(el) => registerSection(cat.id, el)}
-                  data-section-id={cat.id}
-                  className="scroll-mt-[220px]"
-                  style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}
-                >
-                  <h2 className="text-xl font-bold mb-4">
+          <div className="lg:flex lg:gap-8">
+            {/* Desktop vertical category sidebar */}
+            <aside className="hidden lg:block lg:w-56 lg:shrink-0 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:self-start">
+              <nav className="space-y-1">
+                {visibleCategories.map((cat) => (
+                  <button
+                    key={cat.id}
+                    onClick={() => scrollToCategory(cat.id)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
+                      activeId === cat.id
+                        ? "bg-surface-2 font-medium text-text"
+                        : "text-text-muted hover:bg-surface hover:text-text"
+                    }`}
+                  >
                     {lang !== "en" && cat.name_i18n?.[lang]
                       ? cat.name_i18n[lang]
                       : cat.name}
-                  </h2>
-                  <div className="grid gap-3">
-                    {catItems.map((item, itemIdx) => (
-                      <ItemCard
-                        key={item.id}
-                        item={item}
-                        offers={activeOffers}
-                        lang={lang}
-                        onClick={() => setSelectedItem(item)}
-                        priority={catIdx === 0 && itemIdx < 4}
-                      />
-                    ))}
-                  </div>
-                </section>
-              );
-            })}
+                  </button>
+                ))}
+              </nav>
+            </aside>
+
+            {/* Items grid */}
+            <div className="flex-1 min-w-0 space-y-8">
+              {visibleCategories.map((cat, catIdx) => {
+                const catItems = filteredItemsByCategory.get(cat.id) ?? [];
+                return (
+                  <section
+                    key={cat.id}
+                    ref={(el) => registerSection(cat.id, el)}
+                    data-section-id={cat.id}
+                    className="scroll-mt-[calc(var(--header-h)+var(--nav-h)+8px)] lg:scroll-mt-[calc(var(--header-h)+16px)]"
+                    style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}
+                  >
+                    <h2 className="text-xl font-bold mb-4">
+                      {lang !== "en" && cat.name_i18n?.[lang]
+                        ? cat.name_i18n[lang]
+                        : cat.name}
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {catItems.map((item, itemIdx) => (
+                        <ItemCard
+                          key={item.id}
+                          item={item}
+                          offers={activeOffers}
+                          lang={lang}
+                          onClick={() => setSelectedItem(item)}
+                          priority={catIdx === 0 && itemIdx < 4}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
           </div>
         )}
       </main>
 
       {/* Footer */}
       <footer className="border-t border-border bg-surface mt-12">
-        <div className="mx-auto max-w-2xl px-4 py-6 text-center text-xs text-text-muted">
+        <div className={`${container} py-6 text-center text-xs text-text-muted`}>
           <p>Powered by TapMenu</p>
         </div>
       </footer>
