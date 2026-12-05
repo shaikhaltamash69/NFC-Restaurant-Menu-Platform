@@ -22,6 +22,7 @@ interface ItemCardProps {
   lang: LangCode;
   onClick: () => void;
   priority?: boolean;
+  categoryHasMixedImages?: boolean; // True if category has both images and no-image items
 }
 
 export function ItemCard({
@@ -30,6 +31,7 @@ export function ItemCard({
   lang,
   onClick,
   priority = false,
+  categoryHasMixedImages = false,
 }: ItemCardProps) {
   const { final: finalPrice, savings, offerId } = computeItemPrice(
     item.base_price,
@@ -60,7 +62,8 @@ export function ItemCard({
   const extraTagCount = Math.max(0, (item.tags ?? []).length - 2);
 
   // Compact text-only layout for items without images
-  if (!item.image_url) {
+  // If category has mixed images, use standard layout with placeholder thumbnail
+  if (!item.image_url && !categoryHasMixedImages) {
     return (
       <article
         className={`group relative p-3 rounded-2xl border border-border bg-surface transition-all duration-200 ${
@@ -179,20 +182,39 @@ export function ItemCard({
         }
       }}
     >
-      {/* Image */}
+      {/* Image or Placeholder */}
       <div
-        className={`relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-muted ${
-          !isAvailable && "grayscale"
-        }`}
+        className={`relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden ${
+          item.image_url ? "bg-muted" : "bg-brand-soft"
+        } ${!isAvailable && "grayscale"}`}
       >
-        <Image
-          src={item.image_url}
-          alt={getItemName()}
-          fill
-          sizes="(max-width: 640px) 96px, 112px"
-          className="object-cover"
-          priority={priority}
-        />
+        {item.image_url ? (
+          <Image
+            src={item.image_url}
+            alt={getItemName()}
+            fill
+            sizes="(max-width: 640px) 96px, 112px"
+            className="object-cover"
+            priority={priority}
+          />
+        ) : (
+          // Placeholder icon for mixed-image categories
+          <div className="w-full h-full flex items-center justify-center">
+            <svg
+              className="w-10 h-10 text-brand/40"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={1.5}
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3"
+              />
+            </svg>
+          </div>
+        )}
 
         {/* Unavailable overlay */}
         {!isAvailable && (

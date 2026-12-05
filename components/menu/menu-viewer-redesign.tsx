@@ -424,6 +424,12 @@ export function MenuViewerRedesign({
             <div className="flex-1 min-w-0 space-y-8">
               {visibleCategories.map((cat, catIdx) => {
                 const catItems = filteredItemsByCategory.get(cat.id) ?? [];
+                
+                // Check if category has mixed images (some items have images, some don't)
+                const hasImages = catItems.some((item) => item.image_url);
+                const hasNoImages = catItems.some((item) => !item.image_url);
+                const categoryHasMixedImages = hasImages && hasNoImages;
+                
                 return (
                   <section
                     key={cat.id}
@@ -448,6 +454,7 @@ export function MenuViewerRedesign({
                           lang={lang}
                           onClick={() => setSelectedItem(item)}
                           priority={catIdx === 0 && itemIdx < 4}
+                          categoryHasMixedImages={categoryHasMixedImages}
                         />
                       ))}
                     </div>
