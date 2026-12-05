@@ -12,6 +12,7 @@ interface MenuHeaderProps {
   onLangChange: (lang: LangCode) => void;
   onShare?: () => void;
   shareCopied?: boolean;
+  hasTranslations?: boolean; // Hide language switcher if no translations exist
 }
 
 export function MenuHeader({
@@ -20,6 +21,7 @@ export function MenuHeader({
   onLangChange,
   onShare,
   shareCopied,
+  hasTranslations = false,
 }: MenuHeaderProps) {
   const [isScrolled, setIsScrolled] = React.useState(false);
   const heroRef = React.useRef<HTMLElement | null>(null);
@@ -68,34 +70,36 @@ export function MenuHeader({
 
         {/* Right actions */}
         <div className="flex items-center gap-2 shrink-0">
-          {/* Language switcher */}
-          <div
-            className={`inline-flex items-center rounded-full p-0.5 gap-0.5 transition-colors ${
-              isScrolled
-                ? "bg-surface border border-border"
-                : "bg-black/35 backdrop-blur"
-            }`}
-          >
-            {(["en", "hi", "mr"] as const).map((l) => (
-              <button
-                key={l}
-                type="button"
-                onClick={(e) => {
-                  onLangChange(l);
-                  e.currentTarget.blur();
-                }}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
-                  lang === l
-                    ? "bg-brand text-white"
-                    : isScrolled
-                    ? "text-text-muted hover:text-text"
-                    : "text-white/90 hover:text-white"
-                }`}
-              >
-                {l.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          {/* Language switcher - only show if translations exist */}
+          {hasTranslations && (
+            <div
+              className={`inline-flex items-center rounded-full p-0.5 gap-0.5 transition-colors ${
+                isScrolled
+                  ? "bg-surface border border-border"
+                  : "bg-black/35 backdrop-blur"
+              }`}
+            >
+              {(["en", "hi", "mr"] as const).map((l) => (
+                <button
+                  key={l}
+                  type="button"
+                  onClick={(e) => {
+                    onLangChange(l);
+                    e.currentTarget.blur();
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
+                    lang === l
+                      ? "bg-brand text-white"
+                      : isScrolled
+                      ? "text-text-muted hover:text-text"
+                      : "text-white/90 hover:text-white"
+                  }`}
+                >
+                  {l.toUpperCase()}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Share button */}
           {onShare && (

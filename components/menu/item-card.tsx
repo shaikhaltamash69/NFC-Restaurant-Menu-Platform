@@ -59,11 +59,114 @@ export function ItemCard({
   const visibleTags = (item.tags ?? []).slice(0, 2);
   const extraTagCount = Math.max(0, (item.tags ?? []).length - 2);
 
+  // Compact text-only layout for items without images
+  if (!item.image_url) {
+    return (
+      <article
+        className={`group relative p-3 rounded-2xl border border-border bg-surface transition-all duration-200 ${
+          isAvailable
+            ? "hover:shadow-md active:scale-[0.98] cursor-pointer"
+            : "opacity-60 cursor-not-allowed"
+        }`}
+        onClick={isAvailable ? onClick : undefined}
+        role="button"
+        tabIndex={isAvailable ? 0 : -1}
+        onKeyDown={(e) => {
+          if (isAvailable && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+      >
+        {/* Name + diet + spice on first row */}
+        <div className="flex items-start justify-between gap-2 mb-1">
+          <h3 className="font-semibold text-sm sm:text-base leading-snug flex-1">
+            {getItemName()}
+          </h3>
+          <div className="flex items-center gap-1 shrink-0">
+            <DietBadge diet={item.diet} />
+            {(item.spice_level ?? 0) > 0 && (
+              <div className="flex" aria-label={`Spice level ${item.spice_level}`}>
+                {Array.from({ length: item.spice_level ?? 0 }).map((_, i) => (
+                  <Flame key={i} className="h-3 w-3 text-danger fill-danger" />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Description */}
+        {getItemDescription() && (
+          <p className="text-xs sm:text-sm text-text-muted line-clamp-2 mb-2">
+            {getItemDescription()}
+          </p>
+        )}
+
+        {/* Tags and price on same row */}
+        <div className="flex items-center justify-between gap-3">
+          {/* Tags */}
+          {visibleTags.length > 0 && (
+            <div className="flex flex-wrap gap-1 flex-1">
+              {visibleTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-0.5 rounded-full bg-brand-soft text-brand text-[10px] font-medium"
+                >
+                  {TAG_LABELS[tag] || tag}
+                </span>
+              ))}
+              {extraTagCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-muted text-text-muted text-[10px] font-medium">
+                  +{extraTagCount}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Price with offer badge inline */}
+          <div className="flex items-center gap-2 shrink-0">
+            {hasOffer && isAvailable && offerId && (
+              <span className="px-1.5 py-0.5 rounded-md bg-brand text-white text-[10px] font-bold">
+                {Math.round((savings / item.base_price) * 100)}% OFF
+              </span>
+            )}
+            <div className="flex items-baseline gap-1.5">
+              {hasOffer ? (
+                <>
+                  <span className="text-base sm:text-lg font-bold text-text tabular-nums">
+                    {formatINR(finalPrice)}
+                  </span>
+                  <span className="text-xs text-text-muted line-through tabular-nums">
+                    {formatINR(item.base_price)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-base sm:text-lg font-bold text-text tabular-nums">
+                  {formatINR(item.base_price)}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Unavailable overlay */}
+        {!isAvailable && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/10 dark:bg-black/20 rounded-2xl">
+            <span className="px-2 py-1 rounded-md bg-black/60 text-white text-xs font-medium">
+              Unavailable
+            </span>
+          </div>
+        )}
+      </article>
+    );
+  }
+
+  // Standard layout with image
   return (
     <article
       className={`group relative flex gap-3 p-3 rounded-2xl border border-border bg-surface transition-all duration-200 ${
         isAvailable
-          ? "hover:shadow-md hover:scale-[0.99] active:scale-[0.98] cursor-pointer"
+          ? "hover:shadow-md active:scale-[0.98] cursor-pointer"
           : "opacity-60 cursor-not-allowed"
       }`}
       onClick={isAvailable ? onClick : undefined}
@@ -82,20 +185,14 @@ export function ItemCard({
           !isAvailable && "grayscale"
         }`}
       >
-        {item.image_url ? (
-          <Image
-            src={item.image_url}
-            alt={getItemName()}
-            fill
-            sizes="(max-width: 640px) 96px, 112px"
-            className="object-cover"
-            priority={priority}
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-text-muted">
-            {getItemName().charAt(0).toUpperCase()}
-          </div>
-        )}
+        <Image
+          src={item.image_url}
+          alt={getItemName()}
+          fill
+          sizes="(max-width: 640px) 96px, 112px"
+          className="object-cover"
+          priority={priority}
+        />
 
         {/* Unavailable overlay */}
         {!isAvailable && (

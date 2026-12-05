@@ -7,38 +7,100 @@ import type { Offer } from "@/types/database";
 
 interface OfferCarouselProps {
   offers: Offer[];
+  now: Date; // Parent passes now to avoid hydration mismatch
 }
 
-export function OfferCarousel({ offers }: OfferCarouselProps) {
+export function OfferCarousel({ offers, now }: OfferCarouselProps) {
+  const [currentTime, setCurrentTime] = React.useState(now);
+
+  // Update countdown every second for offers ending within 24h
+  React.useEffect(() => {
+    const hasUrgentOffer = offers.some((offer) => {
+      if (!offer.ends_at) return false;
+      const endsAt = new Date(offer.ends_at);
+      const hoursLeft = (endsAt.getTime() - now.getTime()) / (1000 * 60 * 60);
+      return hoursLeft > 0 && hoursLeft < 24;
+    });
+
+    if (!hasUrgentOffer) return;
+
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [offers, now]);
+
   if (offers.length === 0) return null;
 
+  const getCountdownText = (offer: Offer) => {
+    if (!offer.ends_at) return null;
+
+    try {
+      const endsAt = new Date(offer.ends_at);
+      if (isNaN(endsAt.getTime())) return null; // Guard invalid dates
+
+      const msLeft = endsAt.getTime() - currentTime.getTime();
+      if (msLeft <= 0) return null;
+
+      const hoursLeft = msLeft / (1000 * 60 * 60);
+
+      // If ends within 24h, show live HH:MM:SS countdown
+      if (hoursLeft < 24) {
+        const totalSeconds = Math.floor(msLeft / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+
+        return (
+          <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-danger/10 text-danger text-xs font-bold">
+            <Clock className="h-3 w-3" />
+            {hours.toString().padStart(2, "0")}:
+            {minutes.toString().padStart(2, "0")}:
+            {seconds.toString().padStart(2, "0")}
+          </div>
+        );
+      }
+
+      // Otherwise show static "Ends <date>"
+      const daysLeft = Math.floor(hoursLeft / 24);
+      return (
+        <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-warning/10 text-warning text-xs font-medium">
+          <Clock className="h-3 w-3" />
+          Ends in {daysLeft}d
+        </div>
+      );
+    } catch {
+      return null;
+    }
+  };
+
   return (
-    <section className="px-4 py-3">
-      <div className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory">
+    <section className="py-4">
+      <div
+        className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
+        style={{
+          scrollbarWidth: "none",
+          msOverflowStyle: "none",
+        }}
+      >
         {offers.map((offer) => {
           const badge = formatOfferBadge(offer);
-          const endsAt = new Date(offer.ends_at);
-          const now = new Date();
-          const hoursLeft = Math.floor(
-            (endsAt.getTime() - now.getTime()) / (1000 * 60 * 60)
-          );
+          const countdown = getCountdownText(offer);
 
           return (
             <div
               key={offer.id}
-              className="flex-shrink-0 w-[85%] sm:w-auto sm:min-w-[300px] p-4 rounded-2xl bg-gradient-to-br from-brand/10 to-brand-soft border border-brand/20 snap-start"
+              className="flex-shrink-0 w-[85%] sm:w-80 p-4 rounded-2xl bg-gradient-to-br from-brand/10 via-brand-soft to-brand/5 border border-brand/30 shadow-sm snap-start"
             >
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
-                  <Tag className="h-4 w-4 text-brand" />
+                  <div className="p-1.5 rounded-lg bg-brand/10">
+                    <Tag className="h-4 w-4 text-brand" />
+                  </div>
                   <span className="font-bold text-brand text-lg">{badge}</span>
                 </div>
-                {hoursLeft > 0 && hoursLeft < 48 && (
-                  <div className="flex items-center gap-1 px-2 py-1 rounded-full bg-warning/10 text-warning text-xs font-medium">
-                    <Clock className="h-3 w-3" />
-                    {hoursLeft}h left
-                  </div>
-                )}
+                {countdown}
               </div>
               <h3 className="font-semibold text-sm mb-1">{offer.title}</h3>
               {offer.description && (

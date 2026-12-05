@@ -7,6 +7,7 @@ import { MenuHeader } from "./menu-header";
 import { FilterBar } from "./filter-bar";
 import { CategoryNav } from "./category-nav";
 import { OfferCarousel } from "./offer-carousel";
+import { SpecialsStrip } from "./specials-strip";
 import { ItemCard } from "./item-card";
 import { ItemSheet } from "./item-sheet";
 import { MenuEmptyState } from "./menu-empty-state";
@@ -128,6 +129,23 @@ export function MenuViewerRedesign({
     return map;
   }, [categories, filteredItems]);
 
+  // Check if any translations exist (categories or items)
+  const hasTranslations = React.useMemo(() => {
+    // Check categories
+    const hasCategory = categories.some(
+      (cat) => cat.name_i18n && Object.keys(cat.name_i18n).length > 0
+    );
+    if (hasCategory) return true;
+
+    // Check items
+    const hasItem = items.some(
+      (item) =>
+        (item.name_i18n && Object.keys(item.name_i18n).length > 0) ||
+        (item.description_i18n && Object.keys(item.description_i18n).length > 0)
+    );
+    return hasItem;
+  }, [categories, items]);
+
   const visibleCategories = React.useMemo(() => {
     return categories.filter(
       (cat) => (filteredItemsByCategory.get(cat.id)?.length ?? 0) > 0
@@ -202,6 +220,7 @@ export function MenuViewerRedesign({
         onLangChange={setLang}
         onShare={handleShare}
         shareCopied={shareCopied}
+        hasTranslations={hasTranslations}
       />
 
       {/* Hero with data-hero attribute for IntersectionObserver */}
@@ -302,7 +321,26 @@ export function MenuViewerRedesign({
       {/* Offers */}
       {activeOffers.length > 0 && (
         <div className={container}>
-          <OfferCarousel offers={activeOffers} />
+          <OfferCarousel offers={activeOffers} now={now} />
+        </div>
+      )}
+
+      {/* Today's Specials */}
+      {specials.length > 0 && (
+        <div className={container}>
+          <SpecialsStrip
+            specials={specials}
+            lang={lang}
+            onClick={(special) => {
+              // Find the menu item if item_id exists
+              if (special.item_id) {
+                const item = items.find((i) => i.id === special.item_id);
+                if (item) {
+                  setSelectedItem(item);
+                }
+              }
+            }}
+          />
         </div>
       )}
 
