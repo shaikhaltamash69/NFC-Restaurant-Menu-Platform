@@ -64,7 +64,7 @@ export function HeroSection() {
                 href={getWhatsAppLink(WHATSAPP_MESSAGES.getQuote)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-white/10 backdrop-blur border-2 border-white/30 text-white font-bold text-lg hover:bg-white/20 transition-all"
+                className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-white/90 dark:bg-white/10 backdrop-blur border-2 border-white dark:border-white/30 text-vyapaar-navy dark:text-white font-bold text-lg hover:bg-white dark:hover:bg-white/20 transition-all shadow-md dark:shadow-none"
               >
                 Get a quote
                 <svg className="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 24 24">
@@ -75,15 +75,15 @@ export function HeroSection() {
           </div>
 
           {/* Right: Phone mockup with demo menu */}
-          <div className="relative hidden lg:block">
-            <div className="relative mx-auto w-80">
+          <div className="relative mt-12 lg:mt-0 flex justify-center lg:block">
+            <div className="relative w-64 sm:w-72 lg:w-80">
               {/* Phone frame */}
-              <div className="relative bg-black rounded-[3rem] p-4 shadow-2xl border-8 border-gray-900">
+              <div className="relative bg-black rounded-[2.5rem] lg:rounded-[3rem] p-3 lg:p-4 shadow-2xl border-4 lg:border-8 border-gray-900">
                 {/* Notch */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-7 bg-black rounded-b-3xl z-10" />
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 lg:w-40 h-6 lg:h-7 bg-black rounded-b-3xl z-10" />
                 
                 {/* Screen */}
-                <div className="relative bg-white rounded-[2rem] overflow-hidden" style={{ aspectRatio: "9/19.5" }}>
+                <div className="relative bg-white dark:bg-zinc-900 rounded-[1.75rem] lg:rounded-[2rem] overflow-hidden" style={{ aspectRatio: "9/19.5" }}>
                   <iframe
                     src={`/r/${SITE_CONFIG.demo.slug}?embedded=true`}
                     className="w-full h-full border-0"
@@ -94,8 +94,8 @@ export function HeroSection() {
                 </div>
               </div>
 
-              {/* NFC stand with tap ripple */}
-              <div className="absolute -bottom-8 -left-8 flex items-center justify-center">
+              {/* NFC stand with tap ripple - hidden on mobile */}
+              <div className="hidden lg:flex absolute -bottom-8 -left-8 items-center justify-center">
                 <div className="relative">
                   {/* Stand */}
                   <div className="w-24 h-32 bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg shadow-xl border border-gray-700 flex items-center justify-center">

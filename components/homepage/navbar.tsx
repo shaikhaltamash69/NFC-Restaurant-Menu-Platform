@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { Moon, Sun } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -15,6 +17,26 @@ export function Navbar() {
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
+
+  useEffect(() => {
+    // Check initial theme
+    setIsDark(document.documentElement.classList.contains("dark"));
+  }, []);
+
+  const toggleTheme = () => {
+    const html = document.documentElement;
+    const newIsDark = !isDark;
+    
+    if (newIsDark) {
+      html.classList.add("dark");
+      localStorage.setItem("theme", "dark");
+    } else {
+      html.classList.remove("dark");
+      localStorage.setItem("theme", "light");
+    }
+    
+    setIsDark(newIsDark);
+  };
 
   const navLinks = [
     { label: "How it works", href: "#how-it-works" },
@@ -56,7 +78,24 @@ export function Navbar() {
           </div>
 
           {/* Right actions */}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            {/* Theme toggle */}
+            <button
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className={`p-2 rounded-full transition-colors ${
+                isScrolled
+                  ? "hover:bg-platform-border"
+                  : "hover:bg-white/10"
+              }`}
+            >
+              {isDark ? (
+                <Sun className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
+              ) : (
+                <Moon className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
+              )}
+            </button>
+
             <Link
               href="/login"
               className={`text-sm font-medium transition-colors ${
