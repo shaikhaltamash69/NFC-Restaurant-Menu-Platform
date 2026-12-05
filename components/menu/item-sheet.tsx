@@ -19,6 +19,15 @@ interface ItemSheetProps {
 }
 
 export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
+  const [selectedVariant, setSelectedVariant] = React.useState<string | null>(null);
+  const [selectedAddons, setSelectedAddons] = React.useState<Set<string>>(new Set());
+
+  // Reset selections when item changes
+  React.useEffect(() => {
+    setSelectedVariant(null);
+    setSelectedAddons(new Set());
+  }, [item?.id]);
+
   if (!item) return null;
 
   const { final: finalPrice, savings } = computeItemPrice(
@@ -43,6 +52,38 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
     }
     return item.description;
   };
+
+  // Calculate live total
+  const calculateTotal = () => {
+    let total = hasOffer ? finalPrice : item.base_price;
+
+    // Replace base with selected variant price
+    if (selectedVariant && item.variants) {
+      const variant = item.variants.find((v) => v.id === selectedVariant);
+      if (variant) {
+        // Variant price replaces base price
+        total = variant.price;
+        // Apply offer discount if applicable
+        if (hasOffer) {
+          total = total - savings;
+        }
+      }
+    }
+
+    // Add selected addons
+    if (item.addons) {
+      for (const addon of item.addons) {
+        if (selectedAddons.has(addon.id)) {
+          total += addon.price;
+        }
+      }
+    }
+
+    return total;
+  };
+
+  const liveTotal = calculateTotal();
+  const hasSelections = selectedVariant !== null || selectedAddons.size > 0;
 
   return (
     <ModalDialog
@@ -106,19 +147,30 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
         {/* Variants */}
         {item.variants && item.variants.length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold mb-2">Available sizes:</h4>
+            <h4 className="text-sm font-semibold mb-2">Choose size:</h4>
             <div className="space-y-2">
-              {item.variants.map((v) => (
-                <div
-                  key={v.id}
-                  className="flex items-center justify-between p-3 rounded-xl border border-border"
-                >
-                  <span className="text-sm font-medium">{v.label}</span>
-                  <span className="text-sm font-bold tabular-nums">
-                    {formatINR(v.price)}
-                  </span>
-                </div>
-              ))}
+              {item.variants.map((v) => {
+                const isSelected = selectedVariant === v.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setSelectedVariant(isSelected ? null : v.id)}
+                    className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
+                      isSelected
+                        ? "border-brand bg-brand-soft"
+                        : "border-border hover:border-brand/50"
+                    }`}
+                  >
+                    <span className={`text-sm font-medium ${isSelected ? "text-brand" : ""}`}>
+                      {v.label}
+                    </span>
+                    <span className={`text-sm font-bold tabular-nums ${isSelected ? "text-brand" : ""}`}>
+                      {formatINR(v.price)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
@@ -126,43 +178,105 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
         {/* Addons */}
         {item.addons && item.addons.length > 0 && (
           <div>
-            <h4 className="text-sm font-semibold mb-2">Add-ons:</h4>
+            <h4 className="text-sm font-semibold mb-2">Add extras:</h4>
             <div className="space-y-2">
-              {item.addons.map((a) => (
-                <div
-                  key={a.id}
-                  className="flex items-center justify-between p-3 rounded-xl border border-border"
-                >
-                  <span className="text-sm">{a.label}</span>
-                  <span className="text-sm font-medium tabular-nums">
-                    +{formatINR(a.price)}
-                  </span>
-                </div>
-              ))}
+              {item.addons.map((a) => {
+                const isSelected = selectedAddons.has(a.id);
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => {
+                      const newSet = new Set(selectedAddons);
+                      if (isSelected) {
+                        newSet.delete(a.id);
+                      } else {
+                        newSet.add(a.id);
+                      }
+                      setSelectedAddons(newSet);
+                    }}
+                    className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all ${
+                      isSelected
+                        ? "border-brand bg-brand-soft"
+                        : "border-border hover:border-brand/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`h-5 w-5 rounded border-2 flex items-center justify-center transition-colors ${
+                          isSelected
+                            ? "bg-brand border-brand"
+                            : "border-border"
+                        }`}
+                      >
+                        {isSelected && (
+                          <svg
+                            className="h-3 w-3 text-white"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={3}
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M5 13l4 4L19 7"
+                            />
+                          </svg>
+                        )}
+                      </div>
+                      <span className={`text-sm ${isSelected ? "font-medium" : ""}`}>
+                        {a.label}
+                      </span>
+                    </div>
+                    <span className={`text-sm font-medium tabular-nums ${isSelected ? "text-brand" : ""}`}>
+                      +{formatINR(a.price)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
         {/* Price */}
-        <div className="flex items-baseline gap-3 pt-4 border-t border-border">
-          <span className="text-sm text-text-muted">Base price:</span>
-          {hasOffer ? (
-            <>
-              <span className="text-2xl font-bold text-text tabular-nums">
-                {formatINR(finalPrice)}
-              </span>
-              <span className="text-sm text-text-muted line-through tabular-nums">
+        <div className="pt-4 border-t border-border space-y-3">
+          {/* Base price */}
+          <div className="flex items-baseline gap-3">
+            <span className="text-sm text-text-muted">Base price:</span>
+            {hasOffer ? (
+              <>
+                <span className="text-lg font-bold text-text tabular-nums">
+                  {formatINR(finalPrice)}
+                </span>
+                <span className="text-sm text-text-muted line-through tabular-nums">
+                  {formatINR(item.base_price)}
+                </span>
+                <span className="text-sm font-bold text-brand">
+                  Save {formatINR(savings)}
+                </span>
+              </>
+            ) : (
+              <span className="text-lg font-bold text-text tabular-nums">
                 {formatINR(item.base_price)}
               </span>
-              <span className="text-sm font-bold text-brand">
-                Save {formatINR(savings)}
+            )}
+          </div>
+
+          {/* Live total */}
+          {hasSelections && (
+            <div className="flex items-baseline justify-between p-3 rounded-xl bg-brand-soft border border-brand/30">
+              <span className="text-sm font-semibold text-brand">Total with selections:</span>
+              <span className="text-2xl font-bold text-brand tabular-nums">
+                {formatINR(liveTotal)}
               </span>
-            </>
-          ) : (
-            <span className="text-2xl font-bold text-text tabular-nums">
-              {formatINR(item.base_price)}
-            </span>
+            </div>
           )}
+
+          {/* Display only note */}
+          <p className="text-xs text-text-muted text-center pt-2">
+            Prices are for display only. No ordering available.
+          </p>
         </div>
       </div>
     </ModalDialog>
