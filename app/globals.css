@@ -1,42 +1,87 @@
 @import "tailwindcss";
 
-:root {
+:root,
+[data-theme="light"] {
+  /* Surfaces */
   --background: #faf9f7;
+  --surface: #ffffff;
+  --surface-2: #f4f4f5;
+  
+  /* Text */
   --foreground: #18181b;
+  --text: #18181b;
+  --text-muted: #71717a;
+  
+  /* UI Elements */
   --card: #ffffff;
   --card-foreground: #18181b;
   --muted: #f4f4f5;
   --muted-foreground: #71717a;
   --border: #e4e4e7;
+  
+  /* Brand (will be overridden per restaurant) */
   --primary: #c2410c;
+  --brand: #c2410c;
+  --brand-soft: color-mix(in srgb, var(--brand) 15%, transparent);
   --primary-foreground: #ffffff;
+  
+  /* Semantic */
+  --success: #16a34a;
+  --warning: #ea580c;
+  --danger: #dc2626;
+  
   --radius: 0.75rem;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #09090b;
-    --foreground: #fafafa;
-    --card: #121215;
-    --card-foreground: #fafafa;
-    --muted: #27272a;
-    --muted-foreground: #a1a1aa;
-    --border: #27272a;
-    --primary: #ea580c;
-    --primary-foreground: #ffffff;
-  }
+[data-theme="dark"] {
+  /* Surfaces */
+  --background: #09090b;
+  --surface: #18181b;
+  --surface-2: #27272a;
+  
+  /* Text */
+  --foreground: #fafafa;
+  --text: #fafafa;
+  --text-muted: #a1a1aa;
+  
+  /* UI Elements */
+  --card: #18181b;
+  --card-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --border: #3f3f46;
+  
+  /* Brand */
+  --primary: #ea580c;
+  --brand: #ea580c;
+  --brand-soft: color-mix(in srgb, var(--brand) 15%, transparent);
+  --primary-foreground: #ffffff;
+  
+  /* Semantic */
+  --success: #22c55e;
+  --warning: #f97316;
+  --danger: #ef4444;
 }
 
 @theme inline {
   --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-foreground: var(--foreground);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
   --color-primary: var(--primary);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-jakarta: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
@@ -50,6 +95,15 @@ html {
   /* GPU acceleration for smooth scrolling */
   -webkit-transform: translateZ(0);
   transform: translateZ(0);
+  
+  /* Smooth theme transitions (disabled on first load via JS) */
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    transition: none;
+  }
 }
 
 body {
