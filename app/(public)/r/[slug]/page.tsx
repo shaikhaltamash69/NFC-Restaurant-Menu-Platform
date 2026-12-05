@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { UtensilsCrossed } from "lucide-react";
-import { MenuViewer } from "@/components/menu/menu-viewer";
+import { MenuViewerRedesign } from "@/components/menu/menu-viewer-redesign";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   getActiveRestaurantSlugs,
@@ -100,7 +100,7 @@ async function MenuLoader({
     notFound();
   }
 
-  return <MenuViewer data={result.data} />;
+  return <MenuViewerRedesign data={result.data} />;
 }
 
 export default function PublicRestaurantMenuPage(props: {
