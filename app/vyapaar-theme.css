@@ -1,0 +1,129 @@
+/**
+ * Vyapaar Brand Design Tokens
+ * Extracted from https://myvyapaar.pages.dev/
+ * 
+ * Deep navy primary (#0a1a33), electric blue accents, gold for premium,
+ * clean whites. Used for platform pages (homepage, login, admin).
+ * Customer menus keep their per-restaurant --brand override.
+ */
+
+:root {
+  /* Vyapaar Core Colors */
+  --vyapaar-navy: #0a1a33;
+  --vyapaar-navy-light: #152844;
+  --vyapaar-navy-dark: #060f1f;
+  
+  --vyapaar-blue: #3b82f6;
+  --vyapaar-blue-light: #60a5fa;
+  --vyapaar-blue-soft: rgba(59, 130, 246, 0.1);
+  
+  --vyapaar-gold: #f59e0b;
+  --vyapaar-gold-light: #fbbf24;
+  --vyapaar-gold-soft: rgba(245, 158, 11, 0.1);
+  
+  /* Light Theme - Platform Pages */
+  --platform-background: #ffffff;
+  --platform-surface: #f8fafc;
+  --platform-surface-2: #f1f5f9;
+  --platform-border: #e2e8f0;
+  
+  --platform-text: #0f172a;
+  --platform-text-muted: #64748b;
+  
+  --platform-brand: var(--vyapaar-blue);
+  --platform-brand-soft: var(--vyapaar-blue-soft);
+  --platform-accent: var(--vyapaar-gold);
+  
+  /* Typography (from Vyapaar site) */
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "SF Mono", Monaco, "Cascadia Code", "Roboto Mono", Consolas, "Courier New", monospace;
+}
+
+/* Dark Theme - Platform Pages */
+[data-theme="dark"] {
+  --platform-background: var(--vyapaar-navy-dark);
+  --platform-surface: var(--vyapaar-navy);
+  --platform-surface-2: var(--vyapaar-navy-light);
+  --platform-border: rgba(255, 255, 255, 0.1);
+  
+  --platform-text: #f8fafc;
+  --platform-text-muted: #94a3b8;
+  
+  --platform-brand: var(--vyapaar-blue-light);
+  --platform-brand-soft: var(--vyapaar-blue-soft);
+  --platform-accent: var(--vyapaar-gold-light);
+}
+
+/* Platform page styles */
+.platform-page {
+  background: var(--platform-background);
+  color: var(--platform-text);
+  font-family: var(--font-sans);
+}
+
+.platform-surface {
+  background: var(--platform-surface);
+}
+
+.platform-surface-2 {
+  background: var(--platform-surface-2);
+}
+
+.platform-border {
+  border-color: var(--platform-border);
+}
+
+.platform-text-muted {
+  color: var(--platform-text-muted);
+}
+
+.platform-brand {
+  color: var(--platform-brand);
+}
+
+.platform-brand-bg {
+  background: var(--platform-brand);
+  color: white;
+}
+
+.platform-accent {
+  color: var(--platform-accent);
+}
+
+.platform-accent-bg {
+  background: var(--platform-accent);
+  color: var(--vyapaar-navy);
+}
+
+/* Navy gradient for hero sections */
+.vyapaar-gradient {
+  background: linear-gradient(135deg, var(--vyapaar-navy) 0%, var(--vyapaar-navy-light) 100%);
+}
+
+/* Gold accent gradient */
+.gold-gradient {
+  background: linear-gradient(135deg, var(--vyapaar-gold) 0%, var(--vyapaar-gold-light) 100%);
+}
+
+/* Smooth animations */
+@media (prefers-reduced-motion: no-preference) {
+  .platform-page {
+    scroll-behavior: smooth;
+  }
+  
+  * {
+    transition-property: color, background-color, border-color, transform, opacity;
+    transition-duration: 200ms;
+    transition-timing-function: ease-in-out;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

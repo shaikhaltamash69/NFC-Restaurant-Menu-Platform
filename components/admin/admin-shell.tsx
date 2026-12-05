@@ -16,6 +16,7 @@ import { signOutAction } from "@/app/actions/auth";
 import { exitImpersonationAction } from "@/app/actions/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { cn } from "@/lib/utils";
 import type { Restaurant, UserRole } from "@/types/database";
 
@@ -45,16 +46,21 @@ export function AdminShell({
     <div className="min-h-dvh flex flex-col md:flex-row bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
-        <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 space-y-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-bold text-base truncate">{restaurant.name}</span>
-            <Badge variant={restaurant.status === "active" ? "success" : "accent"}>
-              {restaurant.status}
-            </Badge>
+        <div className="p-5 border-b border-zinc-100 dark:border-zinc-800">
+          <Link href="/admin" className="inline-block mb-4">
+            <TapMenuLogo className="h-8 text-[#0a1a33] dark:text-white" />
+          </Link>
+          <div className="space-y-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-bold text-base truncate">{restaurant.name}</span>
+              <Badge variant={restaurant.status === "active" ? "success" : "accent"}>
+                {restaurant.status}
+              </Badge>
+            </div>
+            <p className="text-xs text-zinc-500 truncate">
+              Role: <span className="capitalize font-medium">{effectiveRole}</span>
+            </p>
           </div>
-          <p className="text-xs text-zinc-500 truncate">
-            Role: <span className="capitalize font-medium">{effectiveRole}</span>
-          </p>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
@@ -124,7 +130,10 @@ export function AdminShell({
       <div className="flex-1 flex flex-col min-w-0 pb-20 md:pb-8">
         {/* Mobile Top Bar */}
         <header className="md:hidden sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md px-4 h-14">
-          <div className="min-w-0">
+          <Link href="/admin" className="shrink-0">
+            <TapMenuLogo className="h-7 text-[#0a1a33] dark:text-white" />
+          </Link>
+          <div className="min-w-0 flex-1 ml-3">
             <p className="font-bold text-sm truncate">{restaurant.name}</p>
             <p className="text-[11px] text-zinc-500 capitalize">
               {effectiveRole} {isImpersonating ? "(Dev View)" : ""}

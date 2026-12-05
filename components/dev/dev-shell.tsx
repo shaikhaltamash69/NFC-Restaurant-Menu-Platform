@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, LogOut, Terminal } from "lucide-react";
+import { LayoutGrid, LogOut } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
+import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { cn } from "@/lib/utils";
 
 export function DevShell({
@@ -21,11 +22,11 @@ export function DevShell({
       <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
-            <Link href="/dev" className="flex items-center gap-2 font-bold text-base">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900">
-                <Terminal className="h-4 w-4" />
+            <Link href="/dev" className="flex items-center gap-2.5">
+              <TapMenuLogo className="h-8 text-[#0a1a33] dark:text-white" />
+              <span className="font-semibold text-sm text-zinc-500 dark:text-zinc-400 hidden sm:inline">
+                Dev Console
               </span>
-              <span>TapMenu Dev Console</span>
             </Link>
             <nav className="hidden sm:flex items-center gap-1">
               <Link
