@@ -14,21 +14,21 @@ export function HeroSection() {
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="lg:grid lg:grid-cols-2 lg:gap-16 items-center">
           {/* Left: Content */}
-          <div className="text-center lg:text-left mb-12 lg:mb-0">
+          <div className="text-center lg:text-left space-y-8">
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold text-white mb-6 leading-tight">
               Your menu,
               <br />
               <span className="text-vyapaar-gold-light">one tap away.</span>
             </h1>
             
-            <p className="text-xl text-white/80 mb-8 max-w-2xl mx-auto lg:mx-0">
+            <p className="text-xl text-white/80 max-w-2xl mx-auto lg:mx-0">
               NFC + QR digital menus for restaurants. No app needed.
               <br />
               Update prices and offers anytime without reprinting.
             </p>
 
             {/* Trust chips */}
-            <div className="flex flex-wrap justify-center lg:justify-start gap-4 mb-10">
+            <div className="flex flex-wrap justify-center lg:justify-start gap-4">
               <div className="flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 backdrop-blur border border-white/20">
                 <svg className="w-5 h-5 text-vyapaar-gold-light" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -46,6 +46,28 @@ export function HeroSection() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
                 <span className="text-sm text-white font-medium">Edit anytime</span>
+              </div>
+            </div>
+
+            {/* Phone mockup - Mobile only, shown BEFORE CTAs */}
+            <div className="lg:hidden flex justify-center py-8">
+              <div className="relative w-64 sm:w-72">
+                {/* Phone frame */}
+                <div className="relative bg-black rounded-[2.5rem] p-3 shadow-2xl border-4 border-gray-900">
+                  {/* Notch */}
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 h-6 bg-black rounded-b-3xl z-10" />
+                  
+                  {/* Screen */}
+                  <div className="relative bg-white dark:bg-zinc-900 rounded-[1.75rem] overflow-hidden" style={{ aspectRatio: "9/19.5" }}>
+                    <iframe
+                      src={`/r/${SITE_CONFIG.demo.slug}?embedded=true`}
+                      className="w-full h-full border-0"
+                      title="TapMenu demo menu preview"
+                      loading="lazy"
+                      sandbox="allow-scripts allow-same-origin allow-popups"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -74,16 +96,16 @@ export function HeroSection() {
             </div>
           </div>
 
-          {/* Right: Phone mockup with demo menu */}
-          <div className="relative mt-12 lg:mt-0 flex justify-center lg:block">
-            <div className="relative w-64 sm:w-72 lg:w-80">
+          {/* Right: Phone mockup - Desktop only */}
+          <div className="hidden lg:flex relative justify-center">
+            <div className="relative w-80">
               {/* Phone frame */}
-              <div className="relative bg-black rounded-[2.5rem] lg:rounded-[3rem] p-3 lg:p-4 shadow-2xl border-4 lg:border-8 border-gray-900">
+              <div className="relative bg-black rounded-[3rem] p-4 shadow-2xl border-8 border-gray-900">
                 {/* Notch */}
-                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-32 lg:w-40 h-6 lg:h-7 bg-black rounded-b-3xl z-10" />
+                <div className="absolute top-0 left-1/2 -translate-x-1/2 w-40 h-7 bg-black rounded-b-3xl z-10" />
                 
                 {/* Screen */}
-                <div className="relative bg-white dark:bg-zinc-900 rounded-[1.75rem] lg:rounded-[2rem] overflow-hidden" style={{ aspectRatio: "9/19.5" }}>
+                <div className="relative bg-white dark:bg-zinc-900 rounded-[2rem] overflow-hidden" style={{ aspectRatio: "9/19.5" }}>
                   <iframe
                     src={`/r/${SITE_CONFIG.demo.slug}?embedded=true`}
                     className="w-full h-full border-0"
@@ -94,17 +116,17 @@ export function HeroSection() {
                 </div>
               </div>
 
-              {/* NFC stand with tap ripple - hidden on mobile */}
-              <div className="hidden lg:flex absolute -bottom-8 -left-8 items-center justify-center">
+              {/* NFC stand with tap ripple */}
+              <div className="absolute -bottom-8 -left-8 flex items-center justify-center">
                 <div className="relative">
                   {/* Stand */}
                   <div className="w-24 h-32 bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg shadow-xl border border-gray-700 flex items-center justify-center">
-                    <TapMenuLogo iconOnly size="lg" className="text-vyapaar-blue-light" />
+                    <TapMenuLogo iconOnly size="lg" className="text-white" />
                   </div>
                   
                   {/* Animated tap ripple */}
                   <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
-                    <TapRipple className="text-vyapaar-gold-light opacity-80" />
+                    <TapRipple className="text-vyapaar-gold opacity-90" />
                   </div>
                 </div>
               </div>

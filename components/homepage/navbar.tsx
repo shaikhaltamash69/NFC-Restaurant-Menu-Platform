@@ -36,6 +36,12 @@ export function Navbar() {
     }
     
     setIsDark(newIsDark);
+    
+    // Dispatch event so the theme script updates
+    window.dispatchEvent(new StorageEvent('storage', {
+      key: 'theme',
+      newValue: newIsDark ? 'dark' : 'light'
+    }));
   };
 
   const navLinks = [
@@ -110,7 +116,7 @@ export function Navbar() {
               href={getWhatsAppLink(WHATSAPP_MESSAGES.getQuote)}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-full bg-gradient-to-r from-vyapaar-gold to-vyapaar-gold-light text-vyapaar-navy font-semibold text-sm hover:shadow-lg transition-all"
+              className="px-4 py-2 rounded-full bg-gradient-to-r from-vyapaar-gold to-vyapaar-gold-light text-vyapaar-navy font-semibold text-sm hover:shadow-lg hover:scale-105 transition-all"
             >
               Get a quote
             </a>
