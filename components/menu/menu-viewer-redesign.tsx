@@ -236,8 +236,6 @@ export function MenuViewerRedesign({
               sizes="100vw"
               className="object-cover"
             />
-            {/* Subtle bottom gradient scrim */}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
           </div>
         ) : (
           <div
@@ -272,7 +270,7 @@ export function MenuViewerRedesign({
           </div>
 
           {/* Name, cuisine, description below cover in theme colors */}
-          <div className="lg:flex lg:items-start lg:justify-between lg:gap-6">
+          <div className="lg:flex lg:items-start lg:justify-between lg:gap-6 pt-2">
             <div className="flex-1 mb-4 lg:mb-0">
               <h1 className="text-2xl font-bold tracking-tight text-text mb-1">
                 {restaurant.name}
