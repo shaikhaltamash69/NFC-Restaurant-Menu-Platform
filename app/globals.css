@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 :root,
 [data-theme="light"] {
   /* Surfaces */
@@ -88,6 +90,10 @@
 }
 
 html {
+  /* CSS custom properties for consistent spacing */
+  --header-h: 4rem;
+  --nav-h: 3.5rem;
+  
   /* Smooth scroll only for direct anchor navigation, not on body scroll */
   scroll-behavior: auto;
   scroll-padding-top: 8.5rem;
