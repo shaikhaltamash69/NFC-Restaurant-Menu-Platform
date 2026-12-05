@@ -6,6 +6,7 @@ import { SITE_CONFIG } from "@/lib/site-config";
 export const metadata = {
   title: "Privacy Policy — TapMenu by Vyapaar",
   description: "How we collect, use, and protect your information when you use TapMenu digital menu services.",
+  robots: "noindex", // Hide from search engines until legal review is complete
 };
 
 export default function PrivacyPage() {
@@ -13,6 +14,7 @@ export default function PrivacyPage() {
 
   return (
     <main className="min-h-dvh bg-white dark:bg-zinc-950">
+      {/* TODO: This is a draft template. Replace with Vyapaar's actual privacy policy adapted for TapMenu. Requires legal review before production deployment. */}
       {/* Header */}
       <header className="border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md sticky top-0 z-30">
         <div className="mx-auto max-w-4xl px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
@@ -48,18 +50,12 @@ export default function PrivacyPage() {
 
         {/* Legal Content */}
         <div className="prose prose-zinc dark:prose-invert max-w-none space-y-8">
-          {/* TODO: Adapt this from Vyapaar's actual privacy policy */}
           
           <section className="space-y-4">
             <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Introduction</h2>
             <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">
               TapMenu (&quot;we&quot;, &quot;our&quot;, or &quot;us&quot;) is a product of Vyapaar. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our digital menu platform and services.
             </p>
-            <div className="rounded-xl border-2 border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-4">
-              <p className="text-sm text-amber-900 dark:text-amber-200 font-medium">
-                <strong>TODO:</strong> This is a draft template. Replace with Vyapaar's actual privacy policy adapted for TapMenu. Requires legal review before production deployment.
-              </p>
-            </div>
           </section>
 
           <section className="space-y-4">
