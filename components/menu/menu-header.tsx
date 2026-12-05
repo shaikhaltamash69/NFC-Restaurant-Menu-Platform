@@ -22,47 +22,74 @@ export function MenuHeader({
   shareCopied,
 }: MenuHeaderProps) {
   const [isScrolled, setIsScrolled] = React.useState(false);
+  const heroRef = React.useRef<HTMLElement | null>(null);
 
   React.useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 100);
-    };
+    // Use IntersectionObserver instead of scroll listener
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsScrolled(!entry.isIntersecting);
+      },
+      { threshold: 0, rootMargin: "-80px 0px 0px 0px" }
+    );
 
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
+    // Find hero element
+    const heroElement = document.querySelector('[data-hero]');
+    if (heroElement) {
+      heroRef.current = heroElement as HTMLElement;
+      observer.observe(heroElement);
+    }
+
+    return () => {
+      if (heroRef.current) {
+        observer.unobserve(heroRef.current);
+      }
+    };
   }, []);
 
   return (
     <header
-      className={`sticky top-0 z-40 transition-all duration-300 ${
+      className={`sticky top-0 z-50 h-16 -mb-16 transition-all duration-300 ${
         isScrolled
           ? "bg-surface/80 backdrop-blur-lg border-b border-border shadow-sm"
           : "bg-transparent"
       }`}
     >
-      <div className="mx-auto max-w-2xl px-4 py-3 flex items-center justify-between gap-3">
+      <div className="mx-auto w-full px-4 sm:px-6 max-w-2xl lg:max-w-6xl h-full flex items-center justify-between gap-3">
         {/* Restaurant name - fades in on scroll */}
-        <h1
+        <p
+          aria-hidden="true"
           className={`font-semibold text-lg truncate transition-opacity duration-300 ${
             isScrolled ? "opacity-100" : "opacity-0"
           }`}
         >
           {restaurantName}
-        </h1>
+        </p>
 
         {/* Right actions */}
         <div className="flex items-center gap-2 shrink-0">
           {/* Language switcher */}
-          <div className="inline-flex items-center rounded-full bg-surface border border-border p-0.5 gap-0.5">
+          <div
+            className={`inline-flex items-center rounded-full p-0.5 gap-0.5 transition-colors ${
+              isScrolled
+                ? "bg-surface border border-border"
+                : "bg-black/35 backdrop-blur"
+            }`}
+          >
             {(["en", "hi", "mr"] as const).map((l) => (
               <button
                 key={l}
                 type="button"
-                onClick={() => onLangChange(l)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors min-w-[44px] ${
+                onClick={(e) => {
+                  onLangChange(l);
+                  e.currentTarget.blur();
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors min-w-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
                   lang === l
                     ? "bg-brand text-white"
-                    : "text-text-muted hover:text-text"
+                    : isScrolled
+                    ? "text-text-muted hover:text-text"
+                    : "text-white/90 hover:text-white"
                 }`}
               >
                 {l.toUpperCase()}
@@ -74,11 +101,18 @@ export function MenuHeader({
           {onShare && (
             <button
               type="button"
-              onClick={onShare}
+              onClick={(e) => {
+                onShare();
+                e.currentTarget.blur();
+              }}
               aria-label="Share menu"
-              className="h-10 w-10 inline-flex items-center justify-center rounded-full bg-surface hover:bg-surface-2 border border-border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              className={`h-10 w-10 inline-flex items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${
+                isScrolled
+                  ? "bg-surface hover:bg-surface-2 border border-border text-text"
+                  : "bg-black/35 backdrop-blur hover:bg-black/50 text-white"
+              }`}
             >
-              <Share2 className="h-5 w-5 text-text" />
+              <Share2 className="h-5 w-5" />
               {shareCopied && (
                 <span className="sr-only">Link copied to clipboard</span>
               )}
@@ -86,7 +120,13 @@ export function MenuHeader({
           )}
 
           {/* Theme toggle */}
-          <ThemeToggle />
+          <div
+            className={`rounded-full transition-colors ${
+              isScrolled ? "" : "bg-black/35 backdrop-blur p-0.5"
+            }`}
+          >
+            <ThemeToggle isOverHero={!isScrolled} />
+          </div>
         </div>
       </div>
     </header>
