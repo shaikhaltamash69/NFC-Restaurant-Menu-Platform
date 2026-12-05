@@ -8,16 +8,10 @@ import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [theme, setTheme] = useState<"light" | "dark">("dark");
   const [mounted, setMounted] = useState(false);
-  const [isDark, setIsDark] = useState(false);
 
-  useEffect(() => {
-    setMounted(true);
-    // Check initial theme
-    const isDarkMode = document.documentElement.classList.contains("dark");
-    setIsDark(isDarkMode);
-  }, []);
-
+  // Handle scroll
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20);
@@ -26,25 +20,34 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const toggleTheme = () => {
-    const html = document.documentElement;
-    const willBeDark = !html.classList.contains("dark");
+  // Initialize theme on mount
+  useEffect(() => {
+    setMounted(true);
+    const savedTheme = localStorage.getItem("theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const initialTheme = (savedTheme as "light" | "dark") || (prefersDark ? "dark" : "light");
+    setTheme(initialTheme);
     
-    if (willBeDark) {
-      html.classList.add("dark");
-      localStorage.setItem("theme", "dark");
+    // Apply theme immediately
+    if (initialTheme === "dark") {
+      document.documentElement.classList.add("dark");
     } else {
-      html.classList.remove("dark");
-      localStorage.setItem("theme", "light");
+      document.documentElement.classList.remove("dark");
     }
-    
-    setIsDark(willBeDark);
-  };
+  }, []);
 
-  // Don't render theme toggle until mounted to avoid hydration mismatch
-  if (!mounted) {
-    return null;
-  }
+  const toggleTheme = () => {
+    const newTheme = theme === "dark" ? "light" : "dark";
+    
+    setTheme(newTheme);
+    localStorage.setItem("theme", newTheme);
+    
+    if (newTheme === "dark") {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
+  };
 
   const navLinks = [
     { label: "How it works", href: "#how-it-works" },
@@ -87,22 +90,24 @@ export function Navbar() {
 
           {/* Right actions */}
           <div className="flex items-center gap-3">
-            {/* Theme toggle */}
-            <button
-              onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className={`p-2 rounded-full transition-colors ${
-                isScrolled
-                  ? "hover:bg-platform-border"
-                  : "hover:bg-white/10"
-              }`}
-            >
-              {isDark ? (
-                <Sun className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
-              ) : (
-                <Moon className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
-              )}
-            </button>
+            {/* Theme toggle - only show when mounted */}
+            {mounted && (
+              <button
+                onClick={toggleTheme}
+                aria-label="Toggle theme"
+                className={`p-2 rounded-full transition-colors ${
+                  isScrolled
+                    ? "hover:bg-platform-border"
+                    : "hover:bg-white/10"
+                }`}
+              >
+                {theme === "dark" ? (
+                  <Sun className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
+                ) : (
+                  <Moon className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
+                )}
+              </button>
+            )}
 
             <Link
               href="/login"

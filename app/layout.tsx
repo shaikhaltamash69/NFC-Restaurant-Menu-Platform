@@ -93,16 +93,16 @@ export default function RootLayout({
 (function() {
   try {
     var theme = localStorage.getItem('theme');
-    if (theme === 'dark' || theme === 'light') {
-      document.documentElement.setAttribute('data-theme', theme);
+    var html = document.documentElement;
+    
+    if (theme === 'dark') {
+      html.classList.add('dark');
+    } else if (theme === 'light') {
+      html.classList.remove('dark');
     } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
+      html.classList.add('dark');
     }
-  } catch (e) {
-    document.documentElement.setAttribute('data-theme', 'light');
-  }
+  } catch (e) {}
 })();
             `.trim(),
           }}
