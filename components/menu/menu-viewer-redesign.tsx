@@ -282,15 +282,21 @@ export function MenuViewerRedesign({
             {/* Info chips on right side on desktop */}
             <div className="flex flex-wrap gap-2 mb-4 lg:mb-0 lg:pb-1">
               {restaurant.address && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs">
+                <a
+                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
+                  title={restaurant.address}
+                >
                   <MapPin className="h-3.5 w-3.5" />
-                  {restaurant.city}
-                </div>
+                  <span className="max-w-[200px] truncate">{restaurant.address}</span>
+                </a>
               )}
               {restaurant.phone && (
                 <a
                   href={`tel:${restaurant.phone}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
                 >
                   <Phone className="h-3.5 w-3.5" />
                   Call
@@ -301,7 +307,7 @@ export function MenuViewerRedesign({
                   href={restaurant.website_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
                 >
                   <Globe className="h-3.5 w-3.5" />
                   Website
