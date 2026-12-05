@@ -61,9 +61,11 @@ function isCategoryServingNow(cat: Category, now: Date): boolean {
 export function MenuViewer({
   data,
   isPreview = false,
+  isEmbedded = false,
 }: {
   data: PublicMenuData;
   isPreview?: boolean;
+  isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
 
@@ -80,6 +82,10 @@ export function MenuViewer({
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
   const sectionRefs = React.useRef<Record<string, HTMLElement | null>>({});
 
+  // Link target: open in new tab when embedded
+  const linkTarget = isEmbedded ? "_blank" : undefined;
+  const linkRel = isEmbedded ? "noopener noreferrer" : undefined;
+
   // Refresh client-side clock so cached ISR pages always compute live offer/special windows
   React.useEffect(() => {
     const raf = requestAnimationFrame(() => setNow(new Date()));
@@ -92,7 +98,7 @@ export function MenuViewer({
 
   // Track tap/view non-blocking + cache last menu locally for offline resilience
   React.useEffect(() => {
-    if (isPreview) return;
+    if (isPreview || isEmbedded) return;
 
     try {
       localStorage.setItem(
@@ -124,7 +130,7 @@ export function MenuViewer({
         keepalive: true,
       }).catch(() => {});
     }
-  }, [isPreview, restaurant.id, restaurant.name, restaurant.slug]);
+  }, [isPreview, isEmbedded, restaurant.id, restaurant.name, restaurant.slug]);
 
   const hasTranslations = React.useMemo(() => {
     return (
@@ -298,7 +304,8 @@ export function MenuViewer({
       )}
 
       {/* Hero / Cover */}
-      <header className="relative bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800">
+      {!isEmbedded && (
+        <header className="relative bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800">
         {restaurant.cover_url ? (
           <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800">
             <Image
@@ -493,6 +500,7 @@ export function MenuViewer({
           </div>
         </div>
       </header>
+      )}
 
       {/* Main Content */}
       <div className="mx-auto max-w-2xl">
@@ -807,18 +815,20 @@ export function MenuViewer({
         </div>
 
         {/* Footer - Powered by TapMenu */}
-        <footer className="mt-6 py-4 px-4 border-t border-zinc-100 dark:border-zinc-800 text-center">
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-[#0a1a33] dark:hover:text-white transition-colors"
-          >
-            <span>Powered by</span>
-            <span className="font-bold text-[#0a1a33] dark:text-white">TapMenu</span>
-            <span className="text-zinc-400 dark:text-zinc-500">by Vyapaar</span>
-          </a>
-        </footer>
+        {!isEmbedded && (
+          <footer className="mt-6 py-4 px-4 border-t border-zinc-100 dark:border-zinc-800 text-center">
+            <a
+              href="/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-[#0a1a33] dark:hover:text-white transition-colors"
+            >
+              <span>Powered by</span>
+              <span className="font-bold text-[#0a1a33] dark:text-white">TapMenu</span>
+              <span className="text-zinc-400 dark:text-zinc-500">by Vyapaar</span>
+            </a>
+          </footer>
+        )}
       </div>
 
       {/* Item Detail Bottom Sheet */}

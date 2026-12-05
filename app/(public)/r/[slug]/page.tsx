@@ -71,10 +71,15 @@ function MenuSkeleton() {
 
 async function MenuLoader({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ embedded?: string }>;
 }) {
   const { slug } = await params;
+  const { embedded } = await searchParams;
+  const isEmbedded = embedded === "true";
+  
   const result = await getPublicMenuBySlug(slug);
 
   if (result.kind === "redirect") {
@@ -100,15 +105,16 @@ async function MenuLoader({
     notFound();
   }
 
-  return <MenuViewerRedesign data={result.data} />;
+  return <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} />;
 }
 
 export default function PublicRestaurantMenuPage(props: {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ embedded?: string }>;
 }) {
   return (
     <Suspense fallback={<MenuSkeleton />}>
-      <MenuLoader params={props.params} />
+      <MenuLoader params={props.params} searchParams={props.searchParams} />
     </Suspense>
   );
 }

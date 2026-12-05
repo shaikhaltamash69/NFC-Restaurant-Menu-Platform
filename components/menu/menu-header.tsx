@@ -13,6 +13,7 @@ interface MenuHeaderProps {
   onShare?: () => void;
   shareCopied?: boolean;
   hasTranslations?: boolean; // Hide language switcher if no translations exist
+  isEmbedded?: boolean; // Hide header entirely when embedded
 }
 
 export function MenuHeader({
@@ -22,9 +23,13 @@ export function MenuHeader({
   onShare,
   shareCopied,
   hasTranslations = false,
+  isEmbedded = false,
 }: MenuHeaderProps) {
   const [isScrolled, setIsScrolled] = React.useState(false);
   const heroRef = React.useRef<HTMLElement | null>(null);
+
+  // Don't render header when embedded
+  if (isEmbedded) return null;
 
   React.useEffect(() => {
     // Use IntersectionObserver instead of scroll listener

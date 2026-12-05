@@ -87,7 +87,9 @@ export function HeroSection() {
                   <iframe
                     src={`/r/${SITE_CONFIG.demo.slug}?embedded=true`}
                     className="w-full h-full border-0"
-                    title="Demo menu"
+                    title="TapMenu demo menu preview"
+                    loading="lazy"
+                    sandbox="allow-scripts allow-same-origin allow-popups"
                   />
                 </div>
               </div>

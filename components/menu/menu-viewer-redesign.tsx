@@ -28,9 +28,11 @@ type LangCode = "en" | "hi" | "mr";
 export function MenuViewerRedesign({
   data,
   isPreview = false,
+  isEmbedded = false,
 }: {
   data: PublicMenuData;
   isPreview?: boolean;
+  isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
 
@@ -51,7 +53,7 @@ export function MenuViewerRedesign({
 
   // Track analytics
   React.useEffect(() => {
-    if (isPreview) return;
+    if (isPreview || isEmbedded) return;
 
     try {
       localStorage.setItem(
@@ -222,6 +224,7 @@ export function MenuViewerRedesign({
         onShare={handleShare}
         shareCopied={shareCopied}
         hasTranslations={hasTranslations}
+        isEmbedded={isEmbedded}
       />
 
       {/* Hero with data-hero attribute for IntersectionObserver */}
