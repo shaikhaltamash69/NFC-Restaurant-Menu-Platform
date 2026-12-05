@@ -235,7 +235,8 @@ export function MenuViewerRedesign({
               sizes="100vw"
               className="object-cover"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
+            {/* Subtle bottom gradient scrim */}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent" />
           </div>
         ) : (
           <div
@@ -247,40 +248,48 @@ export function MenuViewerRedesign({
         )}
 
         <div className={container}>
-          <div className="relative -mt-12 lg:flex lg:items-end lg:justify-between lg:gap-6">
-            <div className="flex items-end gap-3 mb-4 lg:mb-0">
-              <div className="relative h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden">
-                {restaurant.logo_url ? (
-                  <Image
-                    src={restaurant.logo_url}
-                    alt=""
-                    fill
-                    sizes="80px"
-                    className="object-cover"
-                  />
-                ) : (
-                  <div
-                    className="w-full h-full flex items-center justify-center text-2xl font-bold"
-                    style={{ color: primaryColor }}
-                  >
-                    {restaurant.name.charAt(0).toUpperCase()}
-                  </div>
-                )}
-              </div>
-              <div className="pb-1 min-w-0">
-                <h1 className="text-2xl font-bold tracking-tight">
-                  {restaurant.name}
-                </h1>
-                {restaurant.cuisine && restaurant.cuisine.length > 0 && (
-                  <p className="text-sm text-text-muted">
-                    {restaurant.cuisine.join(" • ")}
-                  </p>
-                )}
-              </div>
+          {/* Logo overlaps cover with -mt-10 */}
+          <div className="relative -mt-10">
+            <div className="h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden mb-4">
+              {restaurant.logo_url ? (
+                <Image
+                  src={restaurant.logo_url}
+                  alt=""
+                  fill
+                  sizes="80px"
+                  className="object-cover"
+                />
+              ) : (
+                <div
+                  className="w-full h-full flex items-center justify-center text-2xl font-bold"
+                  style={{ color: primaryColor }}
+                >
+                  {restaurant.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Name, cuisine, description below cover in theme colors */}
+          <div className="lg:flex lg:items-start lg:justify-between lg:gap-6">
+            <div className="flex-1 mb-4 lg:mb-0">
+              <h1 className="text-2xl font-bold tracking-tight text-text mb-1">
+                {restaurant.name}
+              </h1>
+              {restaurant.cuisine && restaurant.cuisine.length > 0 && (
+                <p className="text-sm text-text-muted mb-3">
+                  {restaurant.cuisine.join(" • ")}
+                </p>
+              )}
+              {restaurant.description && (
+                <p className="text-sm text-text-muted leading-relaxed">
+                  {restaurant.description}
+                </p>
+              )}
             </div>
 
             {/* Info chips on right side on desktop */}
-            <div className="flex flex-wrap gap-2 mb-4 lg:mb-0 lg:pb-1">
+            <div className="flex flex-wrap gap-2 lg:shrink-0">
               {restaurant.address && (
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}
@@ -315,12 +324,6 @@ export function MenuViewerRedesign({
               )}
             </div>
           </div>
-
-          {restaurant.description && (
-            <p className="text-sm text-text-muted mb-4 leading-relaxed">
-              {restaurant.description}
-            </p>
-          )}
         </div>
       </div>
 
