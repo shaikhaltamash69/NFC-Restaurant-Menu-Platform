@@ -641,7 +641,7 @@ export function MenuViewer({
         </div>
 
         {/* Category Sections & Item Cards */}
-        <div className="px-4 pt-4 space-y-8">
+        <div className="px-4 pt-4 space-y-8 pb-6">
           {visibleCategories.length === 0 ? (
             <div className="py-16 text-center space-y-2">
               <UtensilsCrossed className="h-10 w-10 mx-auto text-zinc-300 dark:text-zinc-700" />
@@ -805,6 +805,20 @@ export function MenuViewer({
             })
           )}
         </div>
+
+        {/* Footer - Powered by TapMenu */}
+        <footer className="mt-6 py-4 px-4 border-t border-zinc-100 dark:border-zinc-800 text-center">
+          <a
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-[#0a1a33] dark:hover:text-white transition-colors"
+          >
+            <span>Powered by</span>
+            <span className="font-bold text-[#0a1a33] dark:text-white">TapMenu</span>
+            <span className="text-zinc-400 dark:text-zinc-500">by Vyapaar</span>
+          </a>
+        </footer>
       </div>
 
       {/* Item Detail Bottom Sheet */}
