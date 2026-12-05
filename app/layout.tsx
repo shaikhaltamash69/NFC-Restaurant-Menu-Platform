@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Plus_Jakarta_Sans, Playfair_Display } from "next/font/google";
+import { SITE_CONFIG } from "@/lib/site-config";
 import "./globals.css";
+import "./vyapaar-theme.css";
 
 const inter = Inter({
   variable: "--font-inter",
@@ -21,20 +23,53 @@ const playfair = Playfair_Display({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"
-  ),
+  metadataBase: new URL(SITE_CONFIG.url),
   title: {
-    default: "TapMenu — NFC Digital Restaurant Menus",
-    template: "%s | TapMenu",
+    default: `${SITE_CONFIG.name} ${SITE_CONFIG.byline} — ${SITE_CONFIG.tagline}`,
+    template: `%s | ${SITE_CONFIG.name}`,
   },
-  description:
-    "Instant NFC & QR digital restaurant menus for India. Tap to view live prices, veg/non-veg tags, daily specials, and active offers.",
+  description: SITE_CONFIG.description,
   manifest: "/manifest.webmanifest",
+  applicationName: SITE_CONFIG.name,
+  keywords: ["restaurant menu", "NFC menu", "QR menu", "digital menu", "India", "Vyapaar"],
+  authors: [{ name: SITE_CONFIG.legal.owner, url: SITE_CONFIG.products.vyapaar.url }],
+  creator: SITE_CONFIG.legal.owner,
+  publisher: SITE_CONFIG.legal.owner,
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    url: SITE_CONFIG.url,
+    title: `${SITE_CONFIG.name} ${SITE_CONFIG.byline}`,
+    description: SITE_CONFIG.description,
+    siteName: SITE_CONFIG.name,
+    images: [
+      {
+        url: "/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: `${SITE_CONFIG.name} ${SITE_CONFIG.byline}`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${SITE_CONFIG.name} ${SITE_CONFIG.byline}`,
+    description: SITE_CONFIG.description,
+    images: ["/og-image.png"],
+  },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    apple: [
+      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#c2410c",
+  themeColor: "#0a1a33", // Vyapaar navy
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",

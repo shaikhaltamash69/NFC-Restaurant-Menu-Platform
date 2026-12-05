@@ -1,0 +1,14 @@
+# TapMenu by Vyapaar - Robots Configuration
+
+User-agent: *
+Allow: /
+Allow: /r/
+
+# Disallow admin and auth pages
+Disallow: /admin
+Disallow: /dev
+Disallow: /login
+Disallow: /api/
+
+# Sitemap
+Sitemap: https://tapmenu.vercel.app/sitemap.xml
