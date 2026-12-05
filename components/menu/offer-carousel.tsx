@@ -78,7 +78,9 @@ export function OfferCarousel({ offers, now }: OfferCarouselProps) {
   return (
     <section className="py-4">
       <div
-        className="flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0"
+        className={`flex gap-3 overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-4 px-4 scroll-px-4 sm:mx-0 sm:px-0 sm:scroll-px-0 ${
+          offers.length === 2 ? "lg:grid lg:grid-cols-2" : offers.length >= 3 ? "lg:grid lg:grid-cols-3" : ""
+        }`}
         style={{
           scrollbarWidth: "none",
           msOverflowStyle: "none",
@@ -91,7 +93,9 @@ export function OfferCarousel({ offers, now }: OfferCarouselProps) {
           return (
             <div
               key={offer.id}
-              className="flex-shrink-0 w-[85%] sm:w-80 p-4 rounded-2xl bg-gradient-to-br from-brand/10 via-brand-soft to-brand/5 border border-brand/30 shadow-sm snap-start"
+              className={`flex-shrink-0 w-[85%] sm:w-80 p-4 rounded-2xl bg-gradient-to-br from-brand/10 via-brand-soft to-brand/5 border border-brand/30 shadow-sm snap-start ${
+                offers.length >= 2 ? "lg:w-auto lg:flex-1 lg:max-w-sm" : ""
+              }`}
             >
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
