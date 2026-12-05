@@ -8,7 +8,15 @@ import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    // Check initial theme
+    const isDarkMode = document.documentElement.classList.contains("dark");
+    setIsDark(isDarkMode);
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -18,16 +26,11 @@ export function Navbar() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  useEffect(() => {
-    // Check initial theme
-    setIsDark(document.documentElement.classList.contains("dark"));
-  }, []);
-
   const toggleTheme = () => {
     const html = document.documentElement;
-    const newIsDark = !isDark;
+    const willBeDark = !html.classList.contains("dark");
     
-    if (newIsDark) {
+    if (willBeDark) {
       html.classList.add("dark");
       localStorage.setItem("theme", "dark");
     } else {
@@ -35,14 +38,13 @@ export function Navbar() {
       localStorage.setItem("theme", "light");
     }
     
-    setIsDark(newIsDark);
-    
-    // Dispatch event so the theme script updates
-    window.dispatchEvent(new StorageEvent('storage', {
-      key: 'theme',
-      newValue: newIsDark ? 'dark' : 'light'
-    }));
+    setIsDark(willBeDark);
   };
+
+  // Don't render theme toggle until mounted to avoid hydration mismatch
+  if (!mounted) {
+    return null;
+  }
 
   const navLinks = [
     { label: "How it works", href: "#how-it-works" },

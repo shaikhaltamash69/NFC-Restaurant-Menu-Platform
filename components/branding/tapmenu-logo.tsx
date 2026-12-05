@@ -106,56 +106,66 @@ export function TapMenuLogo({ className = "", iconOnly = false, size = "md" }: T
  */
 export function TapRipple({ className = "" }: { className?: string }) {
   return (
-    <svg
-      width="80"
-      height="80"
-      viewBox="0 0 80 80"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
-    >
-      <style>
-        {`
-          @keyframes ripple {
-            0% {
-              transform: scale(0);
-              opacity: 1;
-            }
-            100% {
-              transform: scale(1);
-              opacity: 0;
-            }
-          }
-          
-          @media (prefers-reduced-motion: reduce) {
-            @keyframes ripple {
-              0%, 100% {
-                transform: scale(1);
-                opacity: 0.3;
+    <div className={`relative w-32 h-32 ${className}`}>
+      <svg
+        width="128"
+        height="128"
+        viewBox="0 0 128 128"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className="absolute inset-0"
+      >
+        <defs>
+          <style>
+            {`
+              @keyframes ripple-pulse {
+                0% {
+                  r: 24;
+                  opacity: 0.8;
+                }
+                100% {
+                  r: 60;
+                  opacity: 0;
+                }
               }
-            }
-          }
-          
-          .ripple-1 {
-            animation: ripple 2s ease-out infinite;
-          }
-          
-          .ripple-2 {
-            animation: ripple 2s ease-out infinite;
-            animation-delay: 0.5s;
-          }
-          
-          .ripple-3 {
-            animation: ripple 2s ease-out infinite;
-            animation-delay: 1s;
-          }
-        `}
-      </style>
-      
-      <circle cx="40" cy="40" r="8" fill="currentColor" />
-      <circle cx="40" cy="40" r="30" stroke="currentColor" strokeWidth="2" className="ripple-1" />
-      <circle cx="40" cy="40" r="30" stroke="currentColor" strokeWidth="2" className="ripple-2" />
-      <circle cx="40" cy="40" r="30" stroke="currentColor" strokeWidth="2" className="ripple-3" />
-    </svg>
+              
+              @media (prefers-reduced-motion: reduce) {
+                @keyframes ripple-pulse {
+                  0%, 100% {
+                    r: 42;
+                    opacity: 0.4;
+                  }
+                }
+              }
+              
+              .ripple-ring-1 {
+                animation: ripple-pulse 2s ease-out infinite;
+              }
+              
+              .ripple-ring-2 {
+                animation: ripple-pulse 2s ease-out infinite;
+                animation-delay: 0.5s;
+              }
+              
+              .ripple-ring-3 {
+                animation: ripple-pulse 2s ease-out infinite;
+                animation-delay: 1s;
+              }
+            `}
+          </style>
+        </defs>
+        
+        {/* Animated ripple rings */}
+        <circle cx="64" cy="64" className="ripple-ring-1" fill="none" stroke="currentColor" strokeWidth="4" />
+        <circle cx="64" cy="64" className="ripple-ring-2" fill="none" stroke="currentColor" strokeWidth="4" />
+        <circle cx="64" cy="64" className="ripple-ring-3" fill="none" stroke="currentColor" strokeWidth="4" />
+        
+        {/* Center pulse dot */}
+        <circle cx="64" cy="64" r="10" fill="currentColor" opacity="0.9">
+          <animate attributeName="r" values="10;14;10" dur="1.5s" repeatCount="indefinite" />
+          <animate attributeName="opacity" values="0.9;0.5;0.9" dur="1.5s" repeatCount="indefinite" />
+        </circle>
+      </svg>
+    </div>
   );
 }
