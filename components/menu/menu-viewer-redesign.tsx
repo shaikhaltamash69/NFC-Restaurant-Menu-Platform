@@ -249,15 +249,17 @@ export function MenuViewerRedesign({
         <div className={container}>
           {/* Logo overlaps cover with -mt-10 */}
           <div className="relative -mt-10">
-            <div className="h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden mb-4 p-2">
+            <div className="relative h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden mb-4 p-2">
               {restaurant.logo_url ? (
-                <Image
-                  src={restaurant.logo_url}
-                  alt=""
-                  fill
-                  sizes="80px"
-                  className="object-contain p-1"
-                />
+                <div className="relative w-full h-full">
+                  <Image
+                    src={restaurant.logo_url}
+                    alt=""
+                    fill
+                    sizes="80px"
+                    className="object-contain"
+                  />
+                </div>
               ) : (
                 <div
                   className="w-full h-full flex items-center justify-center text-2xl font-bold"
