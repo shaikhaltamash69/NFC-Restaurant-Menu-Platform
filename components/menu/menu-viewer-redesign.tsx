@@ -387,23 +387,36 @@ export function MenuViewerRedesign({
             {/* Desktop vertical category sidebar */}
             <aside className="hidden lg:block lg:w-56 lg:shrink-0 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:self-start">
               <nav className="space-y-1">
-                {visibleCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    onClick={() => scrollToCategory(cat.id)}
-                    className={`w-full text-left px-3 py-2 rounded-lg text-sm transition-colors ${
-                      activeId === cat.id
-                        ? "bg-surface-2 font-medium text-text"
-                        : "text-text-muted hover:bg-surface hover:text-text"
-                    }`}
-                  >
-                    {toDisplayCase(
-                      lang !== "en" && cat.name_i18n?.[lang]
-                        ? cat.name_i18n[lang]
-                        : cat.name
-                    )}
-                  </button>
-                ))}
+                {visibleCategories
+                  .filter((cat) => {
+                    const count = filteredItemsByCategory.get(cat.id)?.length ?? 0;
+                    return count > 0; // Hide categories with 0 visible items
+                  })
+                  .map((cat) => {
+                    const itemCount = filteredItemsByCategory.get(cat.id)?.length ?? 0;
+                    return (
+                      <button
+                        key={cat.id}
+                        onClick={() => scrollToCategory(cat.id)}
+                        className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${
+                          activeId === cat.id
+                            ? "bg-surface-2 font-medium text-text"
+                            : "text-text-muted hover:bg-surface hover:text-text"
+                        }`}
+                      >
+                        <span>
+                          {toDisplayCase(
+                            lang !== "en" && cat.name_i18n?.[lang]
+                              ? cat.name_i18n[lang]
+                              : cat.name
+                          )}
+                        </span>
+                        <span className="text-xs text-text-muted tabular-nums">
+                          {itemCount}
+                        </span>
+                      </button>
+                    );
+                  })}
               </nav>
             </aside>
 
