@@ -37,3 +37,30 @@ export function sanitizeFilename(filename: string): string {
     .replace(/-+/g, "-")
     .slice(0, 100);
 }
+
+/**
+ * Convert category names to display case.
+ * If a name is entirely uppercase (and has more than 3 letters), convert to Title Case.
+ * Mixed-case names are left untouched.
+ * 
+ * Examples:
+ * - "MAIN COURSE" -> "Main Course"
+ * - "APPETIZERS" -> "Appetizers"
+ * - "Main Course" -> "Main Course" (unchanged)
+ * - "ABC" -> "ABC" (3 letters or less, unchanged)
+ */
+export function toDisplayCase(name: string): string {
+  if (!name || name.length === 0) return name;
+  
+  // If name has more than 3 letters and is entirely uppercase, convert to Title Case
+  if (name.length > 3 && name === name.toUpperCase()) {
+    return name
+      .toLowerCase()
+      .split(' ')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  }
+  
+  // Otherwise, return unchanged
+  return name;
+}

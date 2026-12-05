@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { toDisplayCase } from "@/lib/utils";
 import type { Category } from "@/types/database";
 
 type LangCode = "en" | "hi" | "mr";
@@ -33,10 +34,10 @@ export function CategoryNav({
   }, [activeId]);
 
   const getCategoryLabel = (cat: Category) => {
-    if (lang !== "en" && cat.name_i18n?.[lang]) {
-      return cat.name_i18n[lang];
-    }
-    return cat.name;
+    const name = lang !== "en" && cat.name_i18n?.[lang]
+      ? cat.name_i18n[lang]
+      : cat.name;
+    return toDisplayCase(name);
   };
 
   return (

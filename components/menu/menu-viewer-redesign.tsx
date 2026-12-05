@@ -15,6 +15,7 @@ import { OfferAnnouncement } from "./offer-announcement";
 import { useMenuFilters } from "./use-menu-filters";
 import { useScrollSpy } from "./use-scroll-spy";
 import { isOfferActiveAt } from "@/lib/pricing";
+import { toDisplayCase } from "@/lib/utils";
 import type {
   Category,
   MenuItem,
@@ -396,9 +397,11 @@ export function MenuViewerRedesign({
                         : "text-text-muted hover:bg-surface hover:text-text"
                     }`}
                   >
-                    {lang !== "en" && cat.name_i18n?.[lang]
-                      ? cat.name_i18n[lang]
-                      : cat.name}
+                    {toDisplayCase(
+                      lang !== "en" && cat.name_i18n?.[lang]
+                        ? cat.name_i18n[lang]
+                        : cat.name
+                    )}
                   </button>
                 ))}
               </nav>
@@ -417,9 +420,11 @@ export function MenuViewerRedesign({
                     style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}
                   >
                     <h2 className="text-xl font-bold mb-4">
-                      {lang !== "en" && cat.name_i18n?.[lang]
-                        ? cat.name_i18n[lang]
-                        : cat.name}
+                      {toDisplayCase(
+                        lang !== "en" && cat.name_i18n?.[lang]
+                          ? cat.name_i18n[lang]
+                          : cat.name
+                      )}
                     </h2>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {catItems.map((item, itemIdx) => (
