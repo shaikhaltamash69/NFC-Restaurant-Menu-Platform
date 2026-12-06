@@ -26,8 +26,9 @@ describe("transient read retry", () => {
     const finalFailure = Object.assign(new Error("still unavailable"), { code: "08006" });
     const read = vi.fn().mockRejectedValue(Object.assign(new Error("first"), { code: "08006" })).mockRejectedValue(finalFailure);
     const resultPromise = retryTransientRead(read);
+    const rejection = expect(resultPromise).rejects.toBe(finalFailure);
     await vi.advanceTimersByTimeAsync(300);
-    await expect(resultPromise).rejects.toBe(finalFailure);
+    await rejection;
     expect(read).toHaveBeenCalledTimes(2);
   });
 });
