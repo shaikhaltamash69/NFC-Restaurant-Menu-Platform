@@ -213,7 +213,7 @@ export function MenuViewerRedesign({
   return (
     <div className={`min-h-screen bg-background text-text ${isEmbedded ? "pt-6" : ""}`}>
       {/* Offer announcement popup */}
-      {!isPreview && (
+      {!isPreview && !isEmbedded && (
         <OfferAnnouncement
           offers={activeOffers}
           restaurantName={restaurant.name}
