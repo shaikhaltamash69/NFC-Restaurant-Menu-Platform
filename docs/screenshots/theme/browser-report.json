@@ -39,5 +39,30 @@
   "homepageConsole": {
     "errors": [],
     "messages": []
+  },
+  "followupChecks": {
+    "navbarLightAtTop": {
+      "viewport": "1440x900",
+      "scrollY": 0,
+      "background": "transparent over navy hero",
+      "links": "white text, visually legible",
+      "ownerLogin": "white text",
+      "quoteCta": "gold with dark text"
+    },
+    "brandCleanup": {
+      "menuInlineBrand": "#b91c1c",
+      "homepageInlineBrand": "",
+      "result": "restaurant brand inline properties removed after navigating /r/momo to /"
+    },
+    "embeddedMenu": {
+      "route": "/r/momo?embedded=true",
+      "dialogs": 0,
+      "offerAnnouncementRendered": false,
+      "result": "menu shown without auto-opening offer popup"
+    },
+    "developmentPwa": {
+      "serviceWorkerRegistrations": [],
+      "tapmenuCaches": []
+    }
   }
 }
