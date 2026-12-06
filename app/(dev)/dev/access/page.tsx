@@ -2,6 +2,8 @@ import { DevAccessClient } from "@/components/dev/dev-access-client";
 import { getDb } from "@/lib/db";
 import { requireDevContext } from "@/lib/auth-context";
 
+export const instant = false;
+
 export default async function DevAccessPage() {
   await requireDevContext();
   const db = getDb();

@@ -3,6 +3,8 @@ import { DevShell } from "@/components/dev/dev-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireDeveloperContext } from "@/lib/auth-context";
 
+export const instant = false;
+
 async function DevLayoutGate({ children }: { children: React.ReactNode }) {
   const auth = await requireDeveloperContext();
   return <DevShell userEmail={auth.email}>{children}</DevShell>;

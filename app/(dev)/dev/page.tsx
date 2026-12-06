@@ -8,6 +8,8 @@ import { requireDeveloperContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import type { Restaurant } from "@/types/database";
 
+export const instant = false;
+
 function getSevenDaysAgoIso() {
   return new Date(Date.now() - 7 * 86_400_000).toISOString();
 }
