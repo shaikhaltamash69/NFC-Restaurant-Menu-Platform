@@ -121,6 +121,8 @@ export async function requireDeveloperContext() {
   };
 }
 
+export const requireDevContext = requireDeveloperContext;
+
 export async function exitImpersonation() {
   const cookieStore = await cookies();
   const IMPERSONATE_COOKIE = "admin_impersonate_restaurant";

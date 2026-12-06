@@ -49,11 +49,26 @@ When `?embedded=true` is present:
 
 This prevents embedded menus from tracking or exposing sensitive actions in the iframe context.
 
+## Invite-only account access (G1)
+
+TapMenu signup is invite-only. The auth proxy rejects `POST /api/auth/sign-up*` unless the request has the short-lived, HTTP-only `tm_invite` cookie and the submitted email matches an unexpired, unused invitation. The invite URL validator sets that cookie only after checking its SHA-256 token hash. Signup requests and invite-link validation use best-effort per-process rate limits.
+
+Profiles use four roles: `developer`, `owner`, `staff`, and `pending`. Existing roles are preserved. New accounts without a valid invitation receive `pending` and are sent to `/pending`; a valid invite assigns its owner/staff role and restaurant membership atomically on first protected access. Developers can manage invitations and approve or reject pending users in **Dev Console → Access**. Admin access requires an owner/staff role and at least one restaurant membership; the developer role is required for `/dev`.
+
+### Invite an owner or staff member
+
+1. Before deploying this application version, run [`migrations/005_pending_role_and_invites.sql`](../migrations/005_pending_role_and_invites.sql) manually in the Neon SQL editor. **Do not deploy before this migration is applied.** The application never runs it automatically.
+2. Sign in with a developer account and open `/dev/access`.
+3. Create an invite using the person's email, role, and restaurant, then copy the one-time URL and send it to them.
+4. The invitee opens the link, creates an account with the read-only invited email, and lands in `/admin` for the invited restaurant.
+5. Use the pending-user list to approve an uninvited account with a role and restaurant, or reject it.
+
+Only the SHA-256 digest is stored in `public.invites`; the raw token is returned once so the developer can share the link.
+
 ## TODO: Remaining Security Items
 
 The following will be implemented in **Prompt G (Security Hardening)**:
 
-- **G1:** Signup lockdown (pending role, approval workflow)
 - **G2:** Full security headers with CSP nonce/hash
 - **G3:** Rate limiting and bot protection
 - **G4:** Upload validation (magic bytes, EXIF stripping)
