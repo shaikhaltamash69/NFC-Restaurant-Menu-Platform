@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { requireDevContext } from "@/lib/auth-context";
-import { getDb } from "@/lib/db";
+import { requireDevContext } from "../../lib/auth-context";
+import { getDb } from "../../lib/db";
 import {
   approveAccessRequestAction,
   assignRestaurantToProfileAction,
@@ -11,8 +11,8 @@ import {
   updateAccessRequestStatusAction,
 } from "./requests";
 
-vi.mock("@/lib/auth-context", () => ({ requireDevContext: vi.fn() }));
-vi.mock("@/lib/db", () => ({ getDb: vi.fn() }));
+vi.mock("../../lib/auth-context", () => ({ requireDevContext: vi.fn() }));
+vi.mock("../../lib/db", () => ({ getDb: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const requireDevMock = vi.mocked(requireDevContext);

@@ -3,13 +3,13 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireDevContext } from "@/lib/auth-context";
-import { getDb } from "@/lib/db";
-import { hashInviteToken } from "@/lib/invite-security";
-import { buildInviteLink } from "@/lib/invite-link";
-import { slugify } from "@/lib/utils";
-import { SITE_CONFIG } from "@/lib/site-config";
-import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "@/lib/access-request-links";
+import { requireDevContext } from "../../lib/auth-context";
+import { getDb } from "../../lib/db";
+import { hashInviteToken } from "../../lib/invite-security";
+import { buildInviteLink } from "../../lib/invite-link";
+import { slugify } from "../../lib/utils";
+import { SITE_CONFIG } from "../../lib/site-config";
+import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "../../lib/access-request-links";
 
 const idSchema = z.string().uuid();
 const requestStatusSchema = z.object({ id: idSchema, status: z.enum(["rejected", "spam"]) });
