@@ -58,7 +58,7 @@ export function MenuHeader({
     <header
       className={`sticky top-0 z-50 h-16 -mb-16 transition-all duration-300 ${
         isScrolled
-          ? "bg-surface/80 backdrop-blur-lg border-b border-border shadow-sm"
+          ? "bg-surface/95 lg:bg-surface/80 lg:backdrop-blur-md border-b border-border shadow-sm"
           : "bg-transparent"
       }`}
     >

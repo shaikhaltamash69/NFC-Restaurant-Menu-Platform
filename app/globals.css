@@ -107,14 +107,21 @@
   --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
 }
 
-html {
-  /* CSS custom properties for consistent spacing */
+:root {
   --header-h: 4rem;
   --nav-h: 3.5rem;
-  
+  --sticky-offset: calc(var(--header-h) + var(--nav-h));
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --sticky-offset: var(--header-h);
+  }
+}
+
+html {
   /* Smooth scroll only for direct anchor navigation, not on body scroll */
   scroll-behavior: auto;
-  scroll-padding-top: 8.5rem;
 }
 
 html.theme-switching,
