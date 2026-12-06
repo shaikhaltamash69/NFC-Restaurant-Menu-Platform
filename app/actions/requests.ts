@@ -199,7 +199,7 @@ export async function deleteUnassignedProfileAction(rawId: string) {
      WHERE p.id = $1
        AND p.role IN ('pending', 'owner', 'staff')
        AND NOT EXISTS (SELECT 1 FROM public.restaurant_members rm WHERE rm.user_id = p.id)
-       AND (p.role = 'pending' OR NOT EXISTS (SELECT 1 FROM neon_auth."user" au WHERE au.id = p.id))
+       AND (p.role = 'pending' OR NOT EXISTS (SELECT 1 FROM neon_auth."user" au WHERE au.id::text = p.id))
      RETURNING p.id`, [userId],
   );
   if (!result.rows.length) throw new Error("Profile is assigned to a restaurant or is not eligible for deletion.");
