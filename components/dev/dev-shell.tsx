@@ -11,9 +11,11 @@ import { cn } from "@/lib/utils";
 
 export function DevShell({
   userEmail,
+  newAccessRequestCount,
   children,
 }: {
   userEmail: string | null;
+  newAccessRequestCount: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -53,6 +55,7 @@ export function DevShell({
               >
                 <UserRoundCog className="h-4 w-4" />
                 Access
+                {newAccessRequestCount > 0 && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-zinc-950">{newAccessRequestCount}</span>}
               </Link>
             </nav>
           </div>

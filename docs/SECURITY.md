@@ -55,6 +55,18 @@ TapMenu signup is invite-only. The auth proxy rejects `POST /api/auth/sign-up*` 
 
 Profiles use four roles: `developer`, `owner`, `staff`, and `pending`. Existing roles are preserved. New accounts without a valid invitation receive `pending` and are sent to `/pending`; a valid invite assigns its owner/staff role and restaurant membership atomically on first protected access. Developers can manage invitations and approve or reject pending users in **Dev Console → Access**. Admin access requires an owner/staff role and at least one restaurant membership; the developer role is required for `/dev`.
 
+### Public restaurant access requests (006)
+
+People without an account can submit `/request-access`. The form stores a request in `public.access_requests`; it does not sign the person up or create a Neon Auth user. It validates and lowercases email, strips control characters, caps each field, uses a honeypot and a best-effort limit of three submissions per IP per hour, and updates an existing `new` request from the same email submitted in the last 24 hours. Request records are only queried in the developer console after `requireDevContext()` succeeds. No request PII is written to application logs.
+
+In **Dev Console → Access**, review a request and either create a draft restaurant or select an existing restaurant. Approval creates an owner invitation with the same one-time SHA-256 hash and 48-hour expiry rules, and marks the request invited in one transaction. The raw signup URL is shown once so the developer can copy it or send it with WhatsApp/email. Re-sending revokes the previous unused invitation. Requests marked invited, rejected, or spam should be purged after 90 days; the console includes a purge action.
+
+The same console has **Accounts without access** for pending profiles and owner/staff profiles with no restaurant membership. Duplicate email and Neon Auth login-match hints help identify duplicate or orphaned profile rows. Assigning a restaurant changes only a pending role; existing owner/staff roles are retained. An unassigned profile may be deleted only when it is pending or has no matching Neon Auth login and has no memberships.
+
+Before deploying this workflow, run [`migrations/006_access_requests.sql`](../migrations/006_access_requests.sql) manually in the Neon SQL editor, after migration 005 has been applied. This application does not run migrations automatically. Access-request submissions are retained while new and for up to 90 days after they are handled, then should be purged. Contact details are also included in the optional WhatsApp or email draft only after the developer chooses to open/send it.
+
+The Magic Link control was removed from login because the configured Neon Auth endpoint returned HTTP 404 for `sign-in/magic-link`. The installed Neon client exposes a method for that endpoint, but this Neon Auth instance does not currently serve it. Email/password sign-in remains available.
+
 ### Invite an owner or staff member
 
 1. Before deploying this application version, run [`migrations/005_pending_role_and_invites.sql`](../migrations/005_pending_role_and_invites.sql) manually in the Neon SQL editor. **Do not deploy before this migration is applied.** The application never runs it automatically.

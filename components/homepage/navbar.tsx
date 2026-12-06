@@ -22,6 +22,7 @@ export function Navbar() {
     { label: "Features", href: "#features" },
     { label: "Demo", href: "#demo" },
     { label: "FAQ", href: "#faq" },
+    { label: "Request access", href: "/request-access" },
   ];
 
   return (
