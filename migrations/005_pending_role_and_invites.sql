@@ -25,3 +25,5 @@ CREATE TABLE IF NOT EXISTS public.invites (
 );
 
 CREATE INDEX IF NOT EXISTS idx_invites_email ON public.invites(email);
+
+ALTER TABLE public.invites ENABLE ROW LEVEL SECURITY;

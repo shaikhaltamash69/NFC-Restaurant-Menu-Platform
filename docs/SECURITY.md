@@ -51,7 +51,7 @@ This prevents embedded menus from tracking or exposing sensitive actions in the 
 
 ## Invite-only account access (G1)
 
-TapMenu signup is invite-only. The auth proxy rejects `POST /api/auth/sign-up*` unless the request has the short-lived, HTTP-only `tm_invite` cookie and the submitted email matches an unexpired, unused invitation. The invite URL validator sets that cookie only after checking its SHA-256 token hash. Signup requests and invite-link validation use best-effort per-process rate limits.
+TapMenu signup is invite-only. The auth proxy rejects `POST /api/auth/sign-up*` unless the request has the short-lived, HTTP-only `tm_invite` cookie and the submitted email matches an unexpired, unused invitation. The invite URL validator sets that cookie only after checking its SHA-256 token hash. Signup requests and invite-link validation use best-effort per-process rate limits. Invitations expire after 48 hours. `public.invites` has row-level security enabled with no client policies; the application connects using its server database credentials.
 
 Profiles use four roles: `developer`, `owner`, `staff`, and `pending`. Existing roles are preserved. New accounts without a valid invitation receive `pending` and are sent to `/pending`; a valid invite assigns its owner/staff role and restaurant membership atomically on first protected access. Developers can manage invitations and approve or reject pending users in **Dev Console → Access**. Admin access requires an owner/staff role and at least one restaurant membership; the developer role is required for `/dev`.
 
@@ -63,7 +63,9 @@ Profiles use four roles: `developer`, `owner`, `staff`, and `pending`. Existing 
 4. The invitee opens the link, creates an account with the read-only invited email, and lands in `/admin` for the invited restaurant.
 5. Use the pending-user list to approve an uninvited account with a role and restaurant, or reject it.
 
-Only the SHA-256 digest is stored in `public.invites`; the raw token is returned once so the developer can share the link.
+Only the SHA-256 digest is stored in `public.invites`; the raw token is returned once so the inviter can share the link. Restaurant owners can create staff invitations scoped to their active restaurant; they cannot choose another restaurant or revoke invitations outside their own restaurant. An owner can have up to 10 open staff invitations for that restaurant. If an open link must be copied again, the owner can rotate it; the previous link stops working.
+
+The installed Neon Auth SDK exposes `session.user.emailVerified`; its `createNeonAuth()` wrapper has no verification option. Enable **Sign-up with Email → Verify at Sign-up** in the Neon Console's **Settings → Better Auth** page, then set `REQUIRE_VERIFIED_EMAIL=true` in the app environment. With the flag enabled, unverified sessions cannot consume invitations or access `/admin` or `/dev`; they are sent to `/pending?verify=1`. The flag defaults to false until verification is configured. See [Neon's email verification guide](https://neon.com/docs/auth/guides/email-verification).
 
 ## TODO: Remaining Security Items
 

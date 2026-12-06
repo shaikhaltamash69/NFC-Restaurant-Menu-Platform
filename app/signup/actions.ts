@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getDb } from "@/lib/db";
 import { hashInviteToken, isInviteCredentialValid } from "@/lib/invite-security";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { safeErrorCode } from "@/lib/safe-error";
 
 const tokenSchema = z.string().regex(/^[a-f0-9]{64}$/i);
 
@@ -24,7 +25,8 @@ export async function prepareInviteSignup(rawToken: string) {
     const store = await cookies();
     store.set("tm_invite", rawToken, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: 15 * 60 });
     return { ok: true as const, email: String(invite.email) };
-  } catch {
+  } catch (error) {
+    console.error("[signup] invite validation failed", { code: safeErrorCode(error) });
     return { ok: false as const, error: "We could not validate this invitation. Please try again later." };
   }
 }

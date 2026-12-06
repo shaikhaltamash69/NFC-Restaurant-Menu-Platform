@@ -4,8 +4,10 @@ import { getDb } from "@/lib/db";
 import { resolveAccess } from "@/lib/access";
 import { hashInviteToken, isInviteSignupAllowed } from "@/lib/invite-security";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { safeErrorCode } from "@/lib/safe-error";
 
 const INVITE_COOKIE = "tm_invite";
+const REQUIRE_VERIFIED_EMAIL = process.env.REQUIRE_VERIFIED_EMAIL === "true";
 
 function ipKey(request: NextRequest) {
   return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
@@ -32,12 +34,13 @@ async function gateSignup(request: NextRequest) {
       return NextResponse.json({ error: "A valid invitation is required." }, { status: 403 });
     }
     return null;
-  } catch {
+  } catch (error) {
+    console.error("[proxy] signup gate failed", { code: safeErrorCode(error) });
     return NextResponse.json({ error: "A valid invitation is required." }, { status: 403 });
   }
 }
 
-async function provisionProfile(session: { user: { id: string; email?: string | null; name?: string | null } }) {
+async function provisionProfile(session: { user: { id: string; email?: string | null; name?: string | null; emailVerified?: boolean } }) {
   const user = session.user;
   const db = getDb();
   const client = await db.connect();
@@ -47,7 +50,8 @@ async function provisionProfile(session: { user: { id: string; email?: string | 
     const existingProfile = existing.rows[0];
     const email = (existingProfile?.email || user.email || "").trim().toLowerCase();
     let invite: Record<string, unknown> | undefined;
-    if (email) {
+    const mayUseInvite = !REQUIRE_VERIFIED_EMAIL || user.emailVerified === true;
+    if (email && mayUseInvite) {
       const found = await client.query(
         `SELECT id, restaurant_id, member_role FROM public.invites
          WHERE email = $1 AND used_at IS NULL AND expires_at > now()
@@ -57,7 +61,7 @@ async function provisionProfile(session: { user: { id: string; email?: string | 
     }
     let profile = existingProfile;
     if (!profile) {
-      const role = invite ? String(invite.member_role) : "pending";
+      const role = invite && mayUseInvite ? String(invite.member_role) : "pending";
       const created = await client.query(
         `INSERT INTO public.profiles (id, email, full_name, role) VALUES ($1, $2, $3, $4)
          ON CONFLICT (id) DO NOTHING RETURNING id, email, full_name, role`,
@@ -69,7 +73,15 @@ async function provisionProfile(session: { user: { id: string; email?: string | 
         profile = current.rows[0];
       }
     }
-    if (invite && profile && ["developer", "owner", "staff"].includes(profile.role)) {
+    if (invite && mayUseInvite && profile?.role === "pending") {
+      const promoted = await client.query(
+        `UPDATE public.profiles SET role = $1 WHERE id = $2 AND role = 'pending'
+         RETURNING id, email, full_name, role`,
+        [invite.member_role, user.id]
+      );
+      profile = promoted.rows[0] ?? profile;
+    }
+    if (invite && mayUseInvite && profile && ["developer", "owner", "staff"].includes(profile.role)) {
       if (invite.restaurant_id) {
         await client.query(
           `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
@@ -79,8 +91,9 @@ async function provisionProfile(session: { user: { id: string; email?: string | 
       }
       await client.query(`UPDATE public.invites SET used_at = now() WHERE id = $1 AND used_at IS NULL`, [invite.id]);
     }
+    const membershipResult = await client.query(`SELECT count(*)::int AS count FROM public.restaurant_members WHERE user_id = $1`, [user.id]);
     await client.query("COMMIT");
-    return profile;
+    return { profile, membershipCount: Number(membershipResult.rows[0].count) };
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;
@@ -108,13 +121,35 @@ export async function proxy(request: NextRequest) {
       url.searchParams.set("next", pathname);
       return NextResponse.redirect(url);
     }
-    const profile = await provisionProfile(session);
-    const db = getDb();
-    const memberships = await db.query(`SELECT restaurant_id FROM public.restaurant_members WHERE user_id = $1`, [session.user.id]);
-    const decision = resolveAccess({ hasSession: true, profile, memberships: memberships.rows, route: isDevRoute ? "/dev" : "/admin" });
+    const { user } = session;
+    const query = await getDb().query(
+      `SELECT p.id, p.role,
+         (SELECT count(*)::int FROM public.restaurant_members rm WHERE rm.user_id = $1) AS membership_count,
+         EXISTS (
+           SELECT 1 FROM public.invites i
+           WHERE i.email = lower(COALESCE(NULLIF(p.email, ''), $2))
+             AND i.used_at IS NULL AND i.expires_at > now()
+         ) AS has_open_invite
+       FROM (SELECT $1::text AS user_id) s
+       LEFT JOIN public.profiles p ON p.id = s.user_id`,
+      [user.id, user.email?.trim().toLowerCase() ?? ""]
+    );
+    const row = query.rows[0];
+    let profile = row?.id ? { id: row.id, role: row.role } : null;
+    let membershipCount = Number(row?.membership_count ?? 0);
+    if (!profile || row.has_open_invite) {
+      const provisioned = await provisionProfile(session);
+      profile = provisioned.profile;
+      membershipCount = provisioned.membershipCount;
+    }
+    if (REQUIRE_VERIFIED_EMAIL && user.emailVerified !== true) {
+      return NextResponse.redirect(new URL("/pending?verify=1", request.url));
+    }
+    const decision = resolveAccess({ hasSession: true, profile, memberships: membershipCount > 0 ? [{}] : [], route: isDevRoute ? "/dev" : "/admin" });
     if (decision === "allow") return NextResponse.next();
     return NextResponse.redirect(new URL(decision === "pending" ? "/pending" : "/unauthorized", request.url));
-  } catch {
+  } catch (error) {
+    console.error("[proxy] protected request failed", { code: safeErrorCode(error) });
     return NextResponse.redirect(new URL("/login", request.url));
   }
 }
