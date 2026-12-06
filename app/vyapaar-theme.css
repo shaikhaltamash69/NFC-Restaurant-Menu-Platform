@@ -110,12 +110,6 @@
   .platform-page {
     scroll-behavior: smooth;
   }
-  
-  * {
-    transition-property: color, background-color, border-color, transform, opacity;
-    transition-duration: 200ms;
-    transition-timing-function: ease-in-out;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
