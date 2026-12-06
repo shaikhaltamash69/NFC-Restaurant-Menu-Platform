@@ -194,8 +194,8 @@ npm run build
 
 ## NFC & QR URL Convention
 
-- **NFC Card**: `https://<domain>/r/<slug>?s=nfc`
-- **QR Standee Fallback**: `https://<domain>/r/<slug>?s=qr`
+- **NFC Card**: `https://<domain>/r/<slug>?src=nfc`
+- **QR Standee Fallback**: `https://<domain>/r/<slug>?src=qr`
 
 If a restaurant's slug is ever changed in `/dev/restaurants/[id]`, the previous slug is automatically saved to `slug_redirects` so existing NFC hardware never breaks.
 

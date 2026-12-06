@@ -55,7 +55,7 @@ export default function HomePage() {
           </p>
 
           <div className="flex flex-wrap gap-3 pt-2">
-            <Link href="/r/bombay-spice-house?s=nfc">
+            <Link href="/r/bombay-spice-house?src=nfc">
               <Button size="lg" className="gap-2">
                 Open Demo Menu
                 <ArrowRight className="h-4 w-4" />
@@ -131,12 +131,12 @@ export default function HomePage() {
               Permanent NFC + QR URLs
             </h2>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              Write <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800">/r/[slug]?s=nfc</code> once
+              Write <code className="px-1.5 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800">/r/[slug]?src=nfc</code> once
               to your NFC cards. Every menu change updates live without ever
               re-encoding hardware.
             </p>
           </div>
-          <Link href="/r/bombay-spice-house?s=qr" className="shrink-0">
+          <Link href="/r/bombay-spice-house?src=qr" className="shrink-0">
             <Button variant="outline">Test QR Attribution</Button>
           </Link>
         </section>

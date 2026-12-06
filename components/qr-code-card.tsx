@@ -18,12 +18,12 @@ export function QrCodeCard({
   const [dataUrl, setDataUrl] = React.useState<string>("");
   const [copiedType, setCopiedType] = React.useState<"nfc" | "qr" | null>(null);
 
-  const nfcUrl = origin ? `${origin}/r/${slug}?s=nfc` : `/r/${slug}?s=nfc`;
-  const qrUrl = origin ? `${origin}/r/${slug}?s=qr` : `/r/${slug}?s=qr`;
+  const nfcUrl = origin ? `${origin}/r/${slug}?src=nfc` : `/r/${slug}?src=nfc`;
+  const qrUrl = origin ? `${origin}/r/${slug}?src=qr` : `/r/${slug}?src=qr`;
 
   React.useEffect(() => {
     const resolvedOrigin = baseUrl || window.location.origin;
-    const targetQrUrl = `${resolvedOrigin}/r/${slug}?s=qr`;
+    const targetQrUrl = `${resolvedOrigin}/r/${slug}?src=qr`;
     QRCode.toDataURL(targetQrUrl, {
       width: 512,
       margin: 2,

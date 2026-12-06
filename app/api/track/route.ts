@@ -1,39 +1,57 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
-import { getDb } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { getDb } from "../../../lib/db";
+import { safeErrorCode } from "../../../lib/safe-error";
+import { checkRateLimit } from "../../../lib/rate-limit";
+import { menuViewBucket, menuViewFingerprint, readSmallJsonBody, shouldIgnoreMenuView, trackPayloadSchema } from "../../../lib/menu-tracking";
 
-const trackSchema = z.object({
-  restaurantId: z.string().uuid(),
-  source: z.enum(["nfc", "qr", "direct"]).default("direct"),
-});
+const RATE_LIMIT = 600;
+const RATE_WINDOW_MS = 60_000;
+const DB_TIMEOUT_MS = 1_200;
+
+function noContent() {
+  return new NextResponse(null, { status: 204 });
+}
+
+function requestIp(request: NextRequest): string {
+  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    || request.headers.get("x-real-ip")?.trim()
+    || "unknown";
+}
 
 export async function POST(request: NextRequest) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
-  const rl = checkRateLimit(`track:${ip}`, 30, 60_000);
-  if (!rl.allowed) {
-    return NextResponse.json({ ok: false, error: "Rate limited" }, { status: 429 });
+  const userAgent = request.headers.get("user-agent")?.trim() ?? "";
+  if (shouldIgnoreMenuView(userAgent)) return noContent();
+
+  const ip = requestIp(request);
+  if (!checkRateLimit(`track:${ip}`, RATE_LIMIT, RATE_WINDOW_MS).allowed) return noContent();
+
+  const payload = await readSmallJsonBody(request);
+  const parsed = trackPayloadSchema.safeParse(payload);
+  if (!parsed.success) return noContent();
+
+  const salt = process.env.ANALYTICS_SALT;
+  if (!salt) {
+    console.error("[track] analytics_salt_missing");
+    return noContent();
   }
 
-  const parsed = trackSchema.safeParse(await request.json().catch(() => ({})));
-  if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: "Invalid payload" }, { status: 400 });
-  }
-
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
-    const db = getDb();
-    const userAgent = request.headers.get("user-agent")?.slice(0, 300) ?? null;
-
-    await db.query(
-      `INSERT INTO public.menu_views (restaurant_id, source, user_agent) 
-       VALUES ($1, $2, $3)`,
-      [parsed.data.restaurantId, parsed.data.source, userAgent]
-    );
-
-    return NextResponse.json({ ok: true });
+    await Promise.race([
+      getDb().query(
+        `INSERT INTO public.menu_views (restaurant_id, source, user_agent, fingerprint, bucket)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING`,
+        [parsed.data.restaurantId, parsed.data.source, userAgent.slice(0, 300), menuViewFingerprint(ip, userAgent, salt), menuViewBucket()],
+      ),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(Object.assign(new Error("tracking_timeout"), { code: "TRACK_TIMEOUT" })), DB_TIMEOUT_MS);
+      }),
+    ]);
   } catch (error) {
-    console.error("Error tracking view:", error);
-    return NextResponse.json({ ok: false }, { status: 500 });
+    console.error("[track] insert_failed", safeErrorCode(error));
+  } finally {
+    if (timeout) clearTimeout(timeout);
   }
+  return noContent();
 }
