@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { TapMenuLogo, TapRipple } from "@/components/branding/tapmenu-logo";
+import { NfcStand } from "@/components/homepage/nfc-stand";
 import { SITE_CONFIG, getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
 
 export function HeroSection() {
@@ -68,6 +68,7 @@ export function HeroSection() {
                     />
                   </div>
                 </div>
+                <NfcStand className="absolute bottom-4 right-4 z-20 origin-bottom-right scale-[0.7]" />
               </div>
             </div>
 
@@ -116,22 +117,7 @@ export function HeroSection() {
                 </div>
               </div>
 
-              {/* NFC stand with tap ripple */}
-              <div className="absolute -bottom-8 -left-8 flex items-center justify-center">
-                <div className="relative">
-                  {/* Stand with glow effect */}
-                  <div className="relative w-24 h-32 bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg shadow-2xl border-2 border-vyapaar-gold/30 flex items-center justify-center">
-                    {/* Subtle glow */}
-                    <div className="absolute inset-0 bg-vyapaar-gold/5 rounded-lg blur-sm"></div>
-                    <TapMenuLogo iconOnly size="lg" className="relative z-10 text-white drop-shadow-lg" />
-                  </div>
-                  
-                  {/* Animated tap ripple - Larger and more visible */}
-                  <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 scale-125">
-                    <TapRipple className="text-vyapaar-gold drop-shadow-[0_0_8px_rgba(245,158,11,0.6)]" />
-                  </div>
-                </div>
-              </div>
+              <NfcStand className="absolute -bottom-8 -left-8" />
             </div>
           </div>
         </div>

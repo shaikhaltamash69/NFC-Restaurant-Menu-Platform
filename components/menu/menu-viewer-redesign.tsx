@@ -207,7 +207,7 @@ export function MenuViewerRedesign({
   const container = "mx-auto w-full px-4 sm:px-6 max-w-2xl lg:max-w-6xl";
 
   return (
-    <div className="min-h-screen bg-background text-text">
+    <div className={`min-h-screen bg-background text-text ${isEmbedded ? "pt-6" : ""}`}>
       {/* Offer announcement popup */}
       {!isPreview && (
         <OfferAnnouncement
