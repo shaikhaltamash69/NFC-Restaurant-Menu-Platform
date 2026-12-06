@@ -687,14 +687,6 @@ export async function inviteStaffMemberAction(email: string, memberRole: "owner"
 
   const userId = userResult.rows[0].id;
 
-  // Don't change developer role
-  if (userResult.rows[0].role !== "developer") {
-    await db.query(
-      `UPDATE public.profiles SET role = $1 WHERE id = $2`,
-      [memberRole === "owner" ? "owner" : "staff", userId]
-    );
-  }
-
   // Add to restaurant
   await db.query(
     `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
