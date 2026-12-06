@@ -110,7 +110,7 @@ export function MenuViewer({
     }
 
     const params = new URLSearchParams(window.location.search);
-    const rawSource = params.get("s");
+    const rawSource = params.get("src");
     const source: TapSource =
       rawSource === "nfc" || rawSource === "qr" ? rawSource : "direct";
 

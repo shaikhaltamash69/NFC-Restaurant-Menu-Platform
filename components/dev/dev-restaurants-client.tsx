@@ -95,7 +95,7 @@ export function DevRestaurantsClient({
   }
 
   async function copyNfcUrl(r: DevRestaurantRow) {
-    const url = `${window.location.origin}/r/${r.slug}?s=nfc`;
+    const url = `${window.location.origin}/r/${r.slug}?src=nfc`;
     await navigator.clipboard.writeText(url);
     setCopiedId(r.id);
     setTimeout(() => setCopiedId(null), 1800);
@@ -333,7 +333,7 @@ export function DevRestaurantsClient({
               }}
             />
             <p className="text-xs text-zinc-500">
-              NFC tag URL: <code>/r/{slug || "your-slug"}?s=nfc</code>
+              NFC tag URL: <code>/r/{slug || "your-slug"}?src=nfc</code>
             </p>
           </div>
           <div className="grid grid-cols-2 gap-3">

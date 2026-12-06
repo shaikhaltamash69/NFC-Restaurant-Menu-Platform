@@ -79,11 +79,14 @@ Only the SHA-256 digest is stored in `public.invites`; the raw token is returned
 
 The installed Neon Auth SDK exposes `session.user.emailVerified`; its `createNeonAuth()` wrapper has no verification option. Enable **Sign-up with Email → Verify at Sign-up** in the Neon Console's **Settings → Better Auth** page, then set `REQUIRE_VERIFIED_EMAIL=true` in the app environment. With the flag enabled, unverified sessions cannot consume invitations or access `/admin` or `/dev`; they are sent to `/pending?verify=1`. The flag defaults to false until verification is configured. See [Neon's email verification guide](https://neon.com/docs/auth/guides/email-verification).
 
-## TODO: Remaining Security Items
+## Launch hardening status
 
-The following will be implemented in **Prompt G (Security Hardening)**:
+The response headers currently include HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, X-Frame-Options, and a Content-Security-Policy-Report-Only policy. The CSP allows same-origin framing because the homepage embeds its same-origin menu demo. It is intentionally report-only until the allowed external image, auth, storage, and analytics origins have been confirmed in a deployed browser. Do not switch it to enforcement without checking sign-in, uploads, and the embedded demo.
 
-- **G2:** Full security headers with CSP nonce/hash
+## Remaining Security Items
+
+The following require a separate security review or deployment configuration:
+
 - **G3:** Rate limiting and bot protection
 - **G4:** Upload validation (magic bytes, EXIF stripping)
 - **G5:** Timing-safe secret comparison, audit logs

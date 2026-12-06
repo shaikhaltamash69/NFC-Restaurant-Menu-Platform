@@ -1,5 +1,7 @@
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb } from "@/lib/db";
+import { safeErrorCode } from "@/lib/safe-error";
+import { retryTransientRead } from "@/lib/read-retry";
 import { DEMO_RESTAURANT_SLUG, getDemoMenuData } from "@/lib/demo-data";
 import type {
   Category,
@@ -19,6 +21,10 @@ export type MenuLookupResult =
   | { kind: "suspended"; name: string }
   | { kind: "not_found" };
 
+function readQuery(db: ReturnType<typeof getDb>, text: string, values: unknown[] = []) {
+  return retryTransientRead(() => db.query(text, values as any[]));
+}
+
 export async function getPublicMenuBySlug(
   slug: string
 ): Promise<MenuLookupResult> {
@@ -30,14 +36,14 @@ export async function getPublicMenuBySlug(
     const db = getDb();
 
     // Query restaurant by slug (only active ones are visible to public via RLS)
-    const restaurantResult = await db.query<Restaurant>(
+    const restaurantResult = await readQuery(db,
       `SELECT * FROM public.restaurants WHERE slug = $1 AND status = 'active' LIMIT 1`,
       [slug]
     );
 
     if (restaurantResult.rows.length === 0) {
       // Check slug redirects
-      const redirectResult = await db.query(
+      const redirectResult = await readQuery(db,
         `SELECT r.slug, r.status 
          FROM public.slug_redirects sr 
          JOIN public.restaurants r ON sr.new_slug = r.slug 
@@ -51,7 +57,7 @@ export async function getPublicMenuBySlug(
       }
 
       // Check if restaurant exists but is suspended
-      const suspendedResult = await db.query(
+      const suspendedResult = await readQuery(db,
         `SELECT name, status FROM public.restaurants WHERE slug = $1 AND status = 'suspended' LIMIT 1`,
         [slug]
       );
@@ -72,7 +78,7 @@ export async function getPublicMenuBySlug(
     cacheTag(`menu-${restaurant.id}`);
 
     // Fetch categories
-    const categoriesResult = await db.query<Category>(
+    const categoriesResult = await readQuery(db,
       `SELECT * FROM public.categories 
        WHERE restaurant_id = $1 AND is_visible = true 
        ORDER BY sort_order ASC`,
@@ -80,7 +86,7 @@ export async function getPublicMenuBySlug(
     );
 
     // Fetch items with variants
-    const itemsResult = await db.query(
+    const itemsResult = await readQuery(db,
       `SELECT 
         i.*,
         COALESCE(
@@ -107,7 +113,7 @@ export async function getPublicMenuBySlug(
     );
 
     // Fetch offers with targets
-    const offersResult = await db.query(
+    const offersResult = await readQuery(db,
       `SELECT 
         o.*,
         COALESCE(
@@ -129,7 +135,7 @@ export async function getPublicMenuBySlug(
     );
 
     // Fetch today's specials
-    const specialsResult = await db.query<DailySpecial>(
+    const specialsResult = await readQuery(db,
       `SELECT * FROM public.daily_specials 
        WHERE restaurant_id = $1 
        ORDER BY created_at DESC`,
@@ -166,25 +172,25 @@ export async function getPublicMenuBySlug(
       },
     };
   } catch (error) {
-    console.error("Error fetching menu:", error);
+    console.error("[menu] read_failed", safeErrorCode(error));
     // Fall back to demo data for demo slug
     if (slug === DEMO_RESTAURANT_SLUG) {
       return { kind: "ok", data: getDemoMenuData() };
     }
-    return { kind: "not_found" };
+    throw error;
   }
 }
 
 export async function getActiveRestaurantSlugs(): Promise<string[]> {
   try {
     const db = getDb();
-    const result = await db.query(
+    const result = await readQuery(db,
       `SELECT slug FROM public.restaurants WHERE status = 'active' LIMIT 50`
     );
     const slugs = result.rows.map((r) => r.slug as string).filter(Boolean);
     return slugs.length > 0 ? slugs : [DEMO_RESTAURANT_SLUG];
   } catch (error) {
-    console.error("Error fetching restaurant slugs:", error);
+    console.error("[menu] slug_list_failed", safeErrorCode(error));
     return [DEMO_RESTAURANT_SLUG];
   }
 }
