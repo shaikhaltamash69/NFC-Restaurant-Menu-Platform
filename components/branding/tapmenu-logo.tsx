@@ -160,11 +160,8 @@ export function TapRipple({ className = "" }: { className?: string }) {
         <circle cx="64" cy="64" className="ripple-ring-2" fill="none" stroke="currentColor" strokeWidth="4" />
         <circle cx="64" cy="64" className="ripple-ring-3" fill="none" stroke="currentColor" strokeWidth="4" />
         
-        {/* Center pulse dot */}
-        <circle cx="64" cy="64" r="10" fill="currentColor" opacity="0.9">
-          <animate attributeName="r" values="10;14;10" dur="1.5s" repeatCount="indefinite" />
-          <animate attributeName="opacity" values="0.9;0.5;0.9" dur="1.5s" repeatCount="indefinite" />
-        </circle>
+        {/* Center pulse dot stays still for reduced-motion users. */}
+        <circle cx="64" cy="64" r="10" fill="currentColor" opacity="0.9" />
       </svg>
     </div>
   );

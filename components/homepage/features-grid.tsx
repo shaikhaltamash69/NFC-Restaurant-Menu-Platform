@@ -90,7 +90,7 @@ export function FeaturesGrid() {
           {features.map((feature, index) => (
             <div
               key={index}
-              className="bg-platform-background border border-platform-border rounded-xl p-6 hover:shadow-md hover:border-platform-brand/30 transition-all"
+              className="bg-platform-background border border-platform-border rounded-xl p-6 shadow-sm hover:shadow-md hover:border-platform-brand/30 transition-all"
             >
               <div className="w-12 h-12 rounded-lg bg-platform-brand-soft flex items-center justify-center text-platform-brand mb-4">
                 {feature.icon}
@@ -98,7 +98,7 @@ export function FeaturesGrid() {
               <h3 className="text-lg font-semibold text-platform-text mb-2">
                 {feature.title}
               </h3>
-              <p className="text-sm text-platform-text-muted leading-relaxed">
+              <p className="text-[15px] text-platform-text-muted leading-relaxed">
                 {feature.description}
               </p>
             </div>

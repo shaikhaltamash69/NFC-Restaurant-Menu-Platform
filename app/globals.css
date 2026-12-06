@@ -81,6 +81,24 @@
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-platform-background: var(--platform-background);
+  --color-platform-surface: var(--platform-surface);
+  --color-platform-surface-2: var(--platform-surface-2);
+  --color-platform-border: var(--platform-border);
+  --color-platform-text: var(--platform-text);
+  --color-platform-text-muted: var(--platform-text-muted);
+  --color-platform-brand: var(--platform-brand);
+  --color-platform-brand-soft: var(--platform-brand-soft);
+  --color-platform-accent: var(--platform-accent);
+  --color-vyapaar-navy: var(--vyapaar-navy);
+  --color-vyapaar-navy-light: var(--vyapaar-navy-light);
+  --color-vyapaar-navy-dark: var(--vyapaar-navy-dark);
+  --color-vyapaar-blue: var(--vyapaar-blue);
+  --color-vyapaar-blue-light: var(--vyapaar-blue-light);
+  --color-vyapaar-blue-soft: var(--vyapaar-blue-soft);
+  --color-vyapaar-gold: var(--vyapaar-gold);
+  --color-vyapaar-gold-light: var(--vyapaar-gold-light);
+  --color-vyapaar-gold-soft: var(--vyapaar-gold-soft);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -89,30 +107,52 @@
   --font-serif: var(--font-playfair), ui-serif, Georgia, serif;
 }
 
-html {
-  /* CSS custom properties for consistent spacing */
+:root {
   --header-h: 4rem;
   --nav-h: 3.5rem;
-  
+  --sticky-offset: calc(var(--header-h) + var(--nav-h));
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --sticky-offset: var(--header-h);
+  }
+}
+
+html {
   /* Smooth scroll only for direct anchor navigation, not on body scroll */
   scroll-behavior: auto;
-  scroll-padding-top: 8.5rem;
-  
-  /* GPU acceleration for smooth scrolling */
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
-  
-  /* Smooth theme transitions (disabled on first load via JS) */
-  transition: background-color 200ms ease, color 200ms ease;
+}
+
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+
+.theme-toggle-icon {
+  animation: theme-icon-in 180ms ease-out both;
+}
+
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-24deg) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    transition: none;
-  }
-  
   * {
     scroll-behavior: auto !important;
+  }
+
+  .theme-toggle-icon {
+    animation: none;
   }
 }
 
@@ -144,11 +184,6 @@ body {
   /* Performance optimizations for smooth scrolling */
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
-  
-  /* GPU acceleration */
-  will-change: scroll-position;
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
 }
 
 /* Native <dialog> scroll containment (modern web guidance) */

@@ -102,12 +102,6 @@ export async function createRestaurantAction(
     }
 
     if (ownerId) {
-      // Ensure profile is owner role
-      await db.query(
-        `UPDATE public.profiles SET role = 'owner' WHERE id = $1 AND role != 'developer'`,
-        [ownerId]
-      );
-
       // Link to restaurant
       await db.query(
         `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
@@ -285,14 +279,6 @@ export async function inviteStaffAction(restaurantId: string, email: string, mem
   }
 
   const userId = userResult.rows[0].id;
-
-  // Don't change developer role
-  if (userResult.rows[0].role !== "developer") {
-    await db.query(
-      `UPDATE public.profiles SET role = $1 WHERE id = $2`,
-      [memberRole === "owner" ? "owner" : "staff", userId]
-    );
-  }
 
   // Add to restaurant
   await db.query(

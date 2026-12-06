@@ -3,16 +3,19 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, LogOut } from "lucide-react";
+import { LayoutGrid, LogOut, UserRoundCog } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 export function DevShell({
   userEmail,
+  newAccessRequestCount,
   children,
 }: {
   userEmail: string | null;
+  newAccessRequestCount: number;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -41,6 +44,19 @@ export function DevShell({
                 <LayoutGrid className="h-4 w-4" />
                 Restaurants
               </Link>
+              <Link
+                href="/dev/access"
+                className={cn(
+                  "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium",
+                  pathname.startsWith("/dev/access")
+                    ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
+                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/60"
+                )}
+              >
+                <UserRoundCog className="h-4 w-4" />
+                Access
+                {newAccessRequestCount > 0 && <span className="rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-zinc-950">{newAccessRequestCount}</span>}
+              </Link>
             </nav>
           </div>
 
@@ -48,6 +64,7 @@ export function DevShell({
             <span className="hidden sm:inline truncate max-w-[200px]">
               {userEmail}
             </span>
+            <ThemeToggle />
             <form action={signOutAction}>
               <button
                 type="submit"

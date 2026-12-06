@@ -3,33 +3,27 @@
 import * as React from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { KeyRound, Mail, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
+import { KeyRound, Loader2, AlertCircle } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/input";
-import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
-
-type AuthMode = "password" | "magic";
 
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/admin";
 
-  const [mode, setMode] = React.useState<AuthMode>("password");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
 
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [success, setSuccess] = React.useState<string | null>(null);
 
   async function handlePasswordAuth(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError(null);
-    setSuccess(null);
 
     try {
       const result = await authClient.signIn.email({
@@ -65,30 +59,6 @@ export function LoginForm() {
     }
   }
 
-  async function handleMagicLink(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-    setSuccess(null);
-
-    try {
-      const result = await authClient.signIn.magicLink({
-        email,
-        callbackURL: `${window.location.origin}${nextPath}`,
-      });
-
-      if (result.error) {
-        throw new Error(result.error.message || "Failed to send magic link");
-      }
-
-      setSuccess("Magic link sent! Check your inbox and click the link to sign in.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send magic link");
-    } finally {
-      setLoading(false);
-    }
-  }
-
   return (
     <Card className="w-full border-zinc-200 dark:border-zinc-800 shadow-xl">
       <CardHeader className="space-y-3 text-center pb-6">
@@ -107,42 +77,7 @@ export function LoginForm() {
           </div>
         )}
 
-        {success && (
-          <div className="rounded-xl border border-green-300 bg-green-50 dark:bg-green-950/40 dark:border-green-800 p-3.5 text-sm text-green-900 dark:text-green-200 flex items-start gap-2">
-            <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
-            <span>{success}</span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 p-1">
-          <button
-            type="button"
-            onClick={() => setMode("password")}
-            className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-              mode === "password"
-                ? "bg-white dark:bg-zinc-900 shadow-sm"
-                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-            }`}
-          >
-            <KeyRound className="inline h-4 w-4 mr-1.5" />
-            Password
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode("magic")}
-            className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-              mode === "magic"
-                ? "bg-white dark:bg-zinc-900 shadow-sm"
-                : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
-            }`}
-          >
-            <Mail className="inline h-4 w-4 mr-1.5" />
-            Magic Link
-          </button>
-        </div>
-
-        {mode === "password" && (
-          <form onSubmit={handlePasswordAuth} className="space-y-4">
+        <form onSubmit={handlePasswordAuth} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input
@@ -180,42 +115,7 @@ export function LoginForm() {
                 <>Sign In</>
               )}
             </Button>
-          </form>
-        )}
-
-        {mode === "magic" && (
-          <form onSubmit={handleMagicLink} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="magic-email">Email</Label>
-              <Input
-                id="magic-email"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                disabled={loading}
-              />
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
-                We'll email you a secure link to sign in instantly.
-              </p>
-            </div>
-
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Sending link...
-                </>
-              ) : (
-                <>
-                  <Mail className="mr-2 h-4 w-4" />
-                  Send Magic Link
-                </>
-              )}
-            </Button>
-          </form>
-        )}
+        </form>
 
         <div className="border-t border-zinc-200 dark:border-zinc-700 pt-4 text-center text-xs text-zinc-500 dark:text-zinc-400">
           <Link href="/r/momo" className="hover:underline hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">

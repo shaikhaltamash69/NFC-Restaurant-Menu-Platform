@@ -666,55 +666,7 @@ export async function deleteDailySpecialAction(specialId: string) {
 // Alias for compatibility
 export const clearDailySpecialAction = deleteDailySpecialAction;
 
-// Staff management actions
-export async function inviteStaffMemberAction(email: string, memberRole: "owner" | "staff") {
-  const ctx = await requireAdminContext();
-  assertOwnerOrDev(ctx.effectiveRole);
-  const db = getDb();
-
-  // Check if user exists
-  const userResult = await db.query(
-    `SELECT id, role FROM public.profiles WHERE email = $1`,
-    [email.toLowerCase().trim()]
-  );
-
-  if (userResult.rows.length === 0) {
-    return { 
-      ok: false, 
-      error: "User must sign up at /login first" 
-    };
-  }
-
-  const userId = userResult.rows[0].id;
-
-  // Don't change developer role
-  if (userResult.rows[0].role !== "developer") {
-    await db.query(
-      `UPDATE public.profiles SET role = $1 WHERE id = $2`,
-      [memberRole === "owner" ? "owner" : "staff", userId]
-    );
-  }
-
-  // Add to restaurant
-  await db.query(
-    `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
-     VALUES ($1, $2, $3)
-     ON CONFLICT (restaurant_id, user_id) 
-     DO UPDATE SET member_role = $3`,
-    [ctx.restaurant.id, userId, memberRole]
-  );
-
-  await logAuditEvent({
-    actorId: ctx.auth.userId,
-    restaurantId: ctx.restaurant.id,
-    action: "invite_staff",
-    entity: "restaurant_member",
-    diff: { email, memberRole },
-  });
-
-  return { ok: true };
-}
-
+// Staff membership removal is restricted to the active restaurant.
 export async function removeStaffMemberAction(userId: string) {
   const ctx = await requireAdminContext();
   assertOwnerOrDev(ctx.effectiveRole);

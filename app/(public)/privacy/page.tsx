@@ -79,6 +79,11 @@ export default function PrivacyPage() {
           </section>
 
           <section className="space-y-4">
+            <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Restaurant Access Requests</h2>
+            <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">If you use the request-access form, we collect your name, email, optional WhatsApp phone, restaurant name, city, and any message you provide so our team can respond. Submitting the form does not create a TapMenu login account. We retain new requests while they are being reviewed and recommend deleting handled requests after 90 days.</p>
+          </section>
+
+          <section className="space-y-4">
             <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">How We Use Your Information</h2>
             <ul className="list-disc pl-6 space-y-2 text-zinc-700 dark:text-zinc-300">
               <li>Provide and maintain the TapMenu service</li>

@@ -8,8 +8,9 @@ import type { AuditLog, RestaurantMember } from "@/types/database";
 async function AdminProfileContent() {
   const ctx = await requireAdminContext();
   const db = getDb();
+  const canManageStaffInvites = ctx.effectiveRole === "owner" && (ctx.auth.role !== "developer" || ctx.isImpersonating);
 
-  const [membersResult, logsResult] = await Promise.all([
+  const [membersResult, logsResult, invitesResult] = await Promise.all([
     db.query(
       `SELECT rm.*, p.full_name
        FROM public.restaurant_members rm
@@ -26,6 +27,14 @@ async function AdminProfileContent() {
        LIMIT 15`,
       [ctx.restaurant.id]
     ),
+    canManageStaffInvites
+      ? db.query(
+          `SELECT id, email, expires_at FROM public.invites
+           WHERE restaurant_id = $1 AND member_role = 'staff' AND used_at IS NULL AND expires_at > now()
+           ORDER BY created_at DESC`,
+          [ctx.restaurant.id]
+        )
+      : Promise.resolve({ rows: [] }),
   ]);
 
   const members = membersResult.rows.map((row: any) => ({
@@ -38,6 +47,8 @@ async function AdminProfileContent() {
       restaurant={ctx.restaurant}
       effectiveRole={ctx.effectiveRole}
       members={members}
+      canManageStaffInvites={canManageStaffInvites}
+      staffInvites={invitesResult.rows}
       auditLogs={logsResult.rows as AuditLog[]}
     />
   );

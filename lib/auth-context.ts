@@ -31,9 +31,7 @@ export async function requireAdminContext(): Promise<AdminContext> {
     [session.user.id]
   );
 
-  if (profileResult.rows.length === 0) {
-    throw new Error("User profile not found");
-  }
+  if (profileResult.rows.length === 0 || profileResult.rows[0].role === "pending") redirect("/pending");
 
   const profile = profileResult.rows[0];
   const cookieStore = await cookies();
@@ -71,6 +69,7 @@ export async function requireAdminContext(): Promise<AdminContext> {
     );
 
     if (memberResult.rows.length === 0) {
+      if (profile.role !== "developer") redirect("/pending");
       throw new Error("No restaurant membership found");
     }
 
@@ -107,9 +106,7 @@ export async function requireDeveloperContext() {
     [session.user.id]
   );
 
-  if (profileResult.rows.length === 0) {
-    throw new Error("User profile not found");
-  }
+  if (profileResult.rows.length === 0 || profileResult.rows[0].role === "pending") redirect("/pending");
 
   const profile = profileResult.rows[0];
 
@@ -123,6 +120,8 @@ export async function requireDeveloperContext() {
     role: profile.role,
   };
 }
+
+export const requireDevContext = requireDeveloperContext;
 
 export async function exitImpersonation() {
   const cookieStore = await cookies();

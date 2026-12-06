@@ -280,7 +280,7 @@ neon inspect db table-sizes
 ✅ **Static Pages Generated:** 20  
 ✅ **Demo Menu Load Time:** ~500ms  
 ✅ **Database Connection:** Pooled (20 max connections)  
-✅ **Auth Flow:** Email/Password + Magic Link working  
+✅ **Auth Flow:** Email/password sign-in (Magic Link is not enabled on the configured Neon Auth instance)
 ✅ **RLS:** Fully enforced on all tables
 
 ---

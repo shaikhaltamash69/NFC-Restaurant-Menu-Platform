@@ -13,10 +13,10 @@ import {
   UserPlus,
 } from "lucide-react";
 import {
-  inviteStaffMemberAction,
   removeStaffMemberAction,
   updateRestaurantProfileAction,
 } from "@/app/actions/admin";
+import { createStaffInviteAction, refreshStaffInviteLinkAction, revokeStaffInviteAction } from "@/app/actions/access";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -45,11 +45,15 @@ export function ProfileManager({
   restaurant,
   effectiveRole,
   members,
+  canManageStaffInvites,
+  staffInvites,
   auditLogs,
 }: {
   restaurant: Restaurant;
   effectiveRole: UserRole;
   members: Array<RestaurantMember & { profile?: { full_name: string | null } }>;
+  canManageStaffInvites: boolean;
+  staffInvites: Array<{ id: string; email: string; expires_at: string }>;
   auditLogs: AuditLog[];
 }) {
   const router = useRouter();
@@ -87,6 +91,7 @@ export function ProfileManager({
   const [showSoldOut, setShowSoldOut] = React.useState(restaurant.show_sold_out);
 
   const [staffEmail, setStaffEmail] = React.useState("");
+  const [staffInviteLink, setStaffInviteLink] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [uploading, setUploading] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
@@ -155,12 +160,42 @@ export function ProfileManager({
     setError(null);
     setMsg(null);
     try {
-      await inviteStaffMemberAction(staffEmail, "staff");
+      const result = await createStaffInviteAction(staffEmail);
       setStaffEmail("");
-      setMsg("Staff invite sent!");
+      setStaffInviteLink(result.link);
+      setMsg("Staff invitation created. Copy the link now; it is shown only once.");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invite failed");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRefreshStaffInvite(id: string) {
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await refreshStaffInviteLinkAction(id);
+      setStaffInviteLink(result.link);
+      await navigator.clipboard.writeText(result.link);
+      setMsg("A new link was copied. The previous link is no longer valid.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not copy a new invitation link.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleRevokeStaffInvite(id: string) {
+    setSaving(true);
+    try {
+      await revokeStaffInviteAction(id);
+      setMsg("Staff invitation revoked.");
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not revoke invitation.");
     } finally {
       setSaving(false);
     }
@@ -503,6 +538,7 @@ export function ProfileManager({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
+            {canManageStaffInvites && <>
             <form onSubmit={handleInviteStaff} className="flex flex-col sm:flex-row gap-2">
               <Input
                 type="email"
@@ -518,6 +554,9 @@ export function ProfileManager({
             <p className="text-xs text-zinc-500">
               Staff members can toggle dish availability (Available / Sold out) and Daily Specials, but cannot edit prices or offers.
             </p>
+            </>}
+            {canManageStaffInvites && staffInviteLink && <div className="flex flex-col gap-2 rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800 sm:flex-row"><Input readOnly aria-label="New staff invite link" value={staffInviteLink} /><Button type="button" variant="outline" onClick={() => navigator.clipboard.writeText(staffInviteLink)}>Copy link</Button></div>}
+            {canManageStaffInvites && staffInvites.length > 0 && <div className="space-y-2"><h3 className="text-sm font-semibold">Open staff invitations</h3>{staffInvites.map((invite) => <div key={invite.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-zinc-200 p-3 text-sm dark:border-zinc-800"><span>{invite.email} · expires {new Date(invite.expires_at).toLocaleString()}</span><div className="flex gap-2"><Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => handleRefreshStaffInvite(invite.id)}>Copy fresh link</Button><Button type="button" size="sm" variant="ghost" disabled={saving} onClick={() => handleRevokeStaffInvite(invite.id)}>Revoke</Button></div></div>)}</div>}
             <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
               {members.map((m) => (
                 <div
