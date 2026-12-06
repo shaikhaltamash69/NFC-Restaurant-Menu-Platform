@@ -201,6 +201,10 @@ export function MenuViewerRedesign({
     document.documentElement.style.setProperty("--brand", primaryColor);
     const softer = `color-mix(in srgb, ${primaryColor} 15%, transparent)`;
     document.documentElement.style.setProperty("--brand-soft", softer);
+    return () => {
+      document.documentElement.style.removeProperty("--brand");
+      document.documentElement.style.removeProperty("--brand-soft");
+    };
   }, [primaryColor]);
 
   // Shared container class
