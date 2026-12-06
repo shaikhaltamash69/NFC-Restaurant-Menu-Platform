@@ -28,7 +28,7 @@ export function DemoCTA() {
           </svg>
         </Link>
 
-        <p className="mt-6 text-sm text-white/60">
+        <p className="mt-6 text-base text-white/80">
           Full menu · Live offers · Dark mode · Multi-language
         </p>
       </div>

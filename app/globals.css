@@ -81,6 +81,15 @@
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-primary-foreground: var(--primary-foreground);
+  --color-platform-background: var(--platform-background);
+  --color-platform-surface: var(--platform-surface);
+  --color-platform-surface-2: var(--platform-surface-2);
+  --color-platform-border: var(--platform-border);
+  --color-platform-text: var(--platform-text);
+  --color-platform-text-muted: var(--platform-text-muted);
+  --color-platform-brand: var(--platform-brand);
+  --color-platform-brand-soft: var(--platform-brand-soft);
+  --color-platform-accent: var(--platform-accent);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
@@ -106,9 +115,28 @@ html.theme-switching *::after {
   transition: none !important;
 }
 
+.theme-toggle-icon {
+  animation: theme-icon-in 180ms ease-out both;
+}
+
+@keyframes theme-icon-in {
+  from {
+    opacity: 0;
+    transform: rotate(-24deg) scale(0.82);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     scroll-behavior: auto !important;
+  }
+
+  .theme-toggle-icon {
+    animation: none;
   }
 }
 

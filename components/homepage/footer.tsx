@@ -11,10 +11,10 @@ export function Footer() {
             <h3 className="text-xl font-bold mb-2">
               {SITE_CONFIG.name} <span className="text-vyapaar-gold-light">{SITE_CONFIG.byline}</span>
             </h3>
-            <p className="text-white/60 text-sm mb-4">
+            <p className="text-white/70 text-base mb-4">
               {SITE_CONFIG.tagline}
             </p>
-            <p className="text-white/60 text-sm">
+            <p className="text-white/70 text-base">
               {SITE_CONFIG.description}
             </p>
           </div>
@@ -22,7 +22,7 @@ export function Footer() {
           {/* Contact */}
           <div>
             <h4 className="font-semibold mb-4">Contact</h4>
-            <div className="space-y-3 text-sm">
+            <div className="space-y-3 text-base">
               <a
                 href={SITE_CONFIG.contact.whatsapp.link}
                 target="_blank"
@@ -49,7 +49,7 @@ export function Footer() {
           {/* Legal */}
           <div>
             <h4 className="font-semibold mb-4">Legal</h4>
-            <div className="space-y-2 text-sm">
+            <div className="space-y-2 text-base">
               <Link href="/privacy" className="block text-white/80 hover:text-white transition-colors">
                 Privacy Policy
               </Link>
@@ -61,7 +61,7 @@ export function Footer() {
         </div>
 
         {/* Bottom bar */}
-        <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-white/60">
+        <div className="pt-8 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-base text-white/70">
           <p>
             © {SITE_CONFIG.legal.year}{" "}
             <a
@@ -73,7 +73,7 @@ export function Footer() {
               {SITE_CONFIG.legal.owner}
             </a>
           </p>
-          <p className="text-xs">
+          <p className="text-[15px]">
             Part of the Vyapaar product family
           </p>
         </div>

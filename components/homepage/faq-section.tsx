@@ -70,7 +70,7 @@ export function FAQSection() {
             return (
               <div
                 key={index}
-                className="border border-platform-border rounded-xl overflow-hidden bg-platform-surface"
+                className="border border-platform-border rounded-xl overflow-hidden bg-platform-surface shadow-sm"
               >
                 <button
                   onClick={() => setOpenIndex(isOpen ? null : index)}
