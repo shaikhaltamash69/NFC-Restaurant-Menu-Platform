@@ -13,7 +13,7 @@ import { ItemSheet } from "./item-sheet";
 import { MenuEmptyState } from "./menu-empty-state";
 import { OfferAnnouncement } from "./offer-announcement";
 import { useMenuFilters } from "./use-menu-filters";
-import { useScrollSpy } from "./use-scroll-spy";
+import { getStickyOffsetPx, useScrollSpy } from "./use-scroll-spy";
 import { isOfferActiveAt } from "@/lib/pricing";
 import { toDisplayCase } from "@/lib/utils";
 import type {
@@ -155,25 +155,124 @@ export function MenuViewerRedesign({
     );
   }, [categories, filteredItemsByCategory]);
 
-  const { activeId, setActiveId, registerSection } = useScrollSpy({
-    sectionIds: visibleCategories.map((c) => c.id),
+  const visibleCategoryIds = React.useMemo(
+    () => visibleCategories.map((category) => category.id),
+    [visibleCategories]
+  );
+
+  const { activeId, setActiveId, lockSpy, registerSection } = useScrollSpy({
+    sectionIds: visibleCategoryIds,
   });
+  const scrollingToRef = React.useRef<string | null>(null);
+  const scrollTimeoutRef = React.useRef<number | null>(null);
+  const sidebarRef = React.useRef<HTMLElement | null>(null);
+  const sidebarItemRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
+  const menuMainRef = React.useRef<HTMLElement | null>(null);
+
+  const ensureLastCategoryCanAlign = React.useCallback(() => {
+    const main = menuMainRef.current;
+    const lastCategoryId = visibleCategoryIds.at(-1);
+    if (!main) return;
+
+    const existingTail = Number.parseFloat(main.dataset.categoryScrollTail ?? "0") || 0;
+    const currentPadding = Number.parseFloat(getComputedStyle(main).paddingBottom) || 0;
+    const basePadding = currentPadding - existingTail;
+    if (!lastCategoryId) {
+      main.style.removeProperty("padding-bottom");
+      delete main.dataset.categoryScrollTail;
+      return;
+    }
+    const lastSection = Array.from(
+      document.querySelectorAll<HTMLElement>("[data-section-id]")
+    ).find((section) => section.dataset.sectionId === lastCategoryId);
+    if (!lastSection) return;
+
+    const target = lastSection.getBoundingClientRect().top + window.scrollY - getStickyOffsetPx();
+    const maxScrollWithoutTail =
+      document.documentElement.scrollHeight - window.innerHeight - existingTail;
+    const nextTail = Math.max(0, target - maxScrollWithoutTail + 32);
+    if (Math.abs(nextTail - existingTail) > 1) {
+      if (nextTail > 0) {
+        main.dataset.categoryScrollTail = String(nextTail);
+        main.style.paddingBottom = `${basePadding + nextTail}px`;
+      } else {
+        delete main.dataset.categoryScrollTail;
+        main.style.removeProperty("padding-bottom");
+      }
+    }
+  }, [visibleCategoryIds]);
+
+  React.useLayoutEffect(() => {
+    ensureLastCategoryCanAlign();
+  }, [ensureLastCategoryCanAlign, filteredItems]);
+
+  React.useEffect(() => {
+    window.addEventListener("resize", ensureLastCategoryCanAlign, { passive: true });
+    return () => window.removeEventListener("resize", ensureLastCategoryCanAlign);
+  }, [ensureLastCategoryCanAlign]);
+
+  const finishCategoryScroll = React.useCallback(() => {
+    if (scrollTimeoutRef.current !== null) {
+      window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = null;
+    }
+    if (scrollingToRef.current === null) return;
+    scrollingToRef.current = null;
+    lockSpy(0);
+  }, [lockSpy]);
+
+  React.useEffect(() => {
+    window.addEventListener("scrollend", finishCategoryScroll);
+    return () => {
+      window.removeEventListener("scrollend", finishCategoryScroll);
+      if (scrollTimeoutRef.current !== null) window.clearTimeout(scrollTimeoutRef.current);
+    };
+  }, [finishCategoryScroll]);
+
+  React.useEffect(() => {
+    const rail = sidebarRef.current;
+    const button = sidebarItemRefs.current[activeId];
+    if (!rail || rail.clientHeight === 0 || !button) return;
+
+    const railRect = rail.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const delta = buttonRect.top < railRect.top
+      ? buttonRect.top - railRect.top
+      : buttonRect.bottom > railRect.bottom
+        ? buttonRect.bottom - railRect.bottom
+        : 0;
+    if (delta === 0) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    rail.scrollTo({
+      top: rail.scrollTop + delta,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }, [activeId]);
 
   const scrollToCategory = React.useCallback(
     (catId: string) => {
+      if (scrollingToRef.current === catId) return;
+      const el = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-section-id]")
+      ).find((section) => section.dataset.sectionId === catId);
+      if (!el) return;
+
+      scrollingToRef.current = catId;
       setActiveId(catId);
-      const el = document.querySelector(`[data-section-id="${catId}"]`);
-      if (el) {
-        const prefersReducedMotion = window.matchMedia(
-          "(prefers-reduced-motion: reduce)"
-        ).matches;
-        el.scrollIntoView({
-          behavior: prefersReducedMotion ? "auto" : "smooth",
-          block: "start",
-        });
-      }
+      const prefersReducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)"
+      ).matches;
+      const top = el.getBoundingClientRect().top + window.scrollY - getStickyOffsetPx();
+
+      lockSpy(900);
+      window.scrollTo({ top, behavior: prefersReducedMotion ? "auto" : "smooth" });
+      if (scrollTimeoutRef.current !== null) window.clearTimeout(scrollTimeoutRef.current);
+      scrollTimeoutRef.current = window.setTimeout(finishCategoryScroll, 900);
     },
-    [setActiveId]
+    [finishCategoryScroll, lockSpy, setActiveId]
   );
 
   const handleShare = async () => {
@@ -201,15 +300,19 @@ export function MenuViewerRedesign({
     document.documentElement.style.setProperty("--brand", primaryColor);
     const softer = `color-mix(in srgb, ${primaryColor} 15%, transparent)`;
     document.documentElement.style.setProperty("--brand-soft", softer);
+    return () => {
+      document.documentElement.style.removeProperty("--brand");
+      document.documentElement.style.removeProperty("--brand-soft");
+    };
   }, [primaryColor]);
 
   // Shared container class
   const container = "mx-auto w-full px-4 sm:px-6 max-w-2xl lg:max-w-6xl";
 
   return (
-    <div className="min-h-screen bg-background text-text">
+    <div className={`min-h-screen bg-background text-text ${isEmbedded ? "pt-6" : ""}`}>
       {/* Offer announcement popup */}
-      {!isPreview && (
+      {!isPreview && !isEmbedded && (
         <OfferAnnouncement
           offers={activeOffers}
           restaurantName={restaurant.name}
@@ -382,14 +485,18 @@ export function MenuViewerRedesign({
       )}
 
       {/* Items - Desktop 2-column layout with sidebar */}
-      <main className={`${container} py-6`}>
+      <main ref={menuMainRef} className={`${container} py-6`}>
         {visibleCategories.length === 0 ? (
           <MenuEmptyState onClearFilters={clearFilters} />
         ) : (
           <div className="lg:flex lg:gap-8">
             {/* Desktop vertical category sidebar */}
             <aside className="hidden lg:block lg:w-56 lg:shrink-0 lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:self-start">
-              <nav className="space-y-1">
+              <nav
+                ref={sidebarRef}
+                className="space-y-1 overflow-y-auto"
+                style={{ maxHeight: "calc(100dvh - var(--header-h) - 2rem)" }}
+              >
                 {visibleCategories
                   .filter((cat) => {
                     const count = filteredItemsByCategory.get(cat.id)?.length ?? 0;
@@ -400,7 +507,12 @@ export function MenuViewerRedesign({
                     return (
                       <button
                         key={cat.id}
+                        data-category-id={cat.id}
+                        ref={(el) => {
+                          sidebarItemRefs.current[cat.id] = el;
+                        }}
                         onClick={() => scrollToCategory(cat.id)}
+                        aria-current={activeId === cat.id ? "true" : undefined}
                         className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors ${
                           activeId === cat.id
                             ? "bg-surface-2 font-medium text-text"
@@ -438,8 +550,7 @@ export function MenuViewerRedesign({
                     key={cat.id}
                     ref={(el) => registerSection(cat.id, el)}
                     data-section-id={cat.id}
-                    className="scroll-mt-[calc(var(--header-h)+var(--nav-h)+8px)] lg:scroll-mt-[calc(var(--header-h)+16px)]"
-                    style={{ contentVisibility: "auto", containIntrinsicSize: "0 500px" }}
+                    className="scroll-mt-[var(--sticky-offset)]"
                   >
                     <h2 className="text-xl font-bold mb-4">
                       {toDisplayCase(

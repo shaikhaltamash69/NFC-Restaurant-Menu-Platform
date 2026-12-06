@@ -48,10 +48,10 @@ export function HowItWorks() {
           {steps.map((step, index) => (
             <div
               key={index}
-              className="relative bg-platform-surface border border-platform-border rounded-2xl p-8 hover:shadow-lg transition-shadow"
+              className="relative bg-platform-surface border border-platform-border rounded-2xl p-8 shadow-sm hover:shadow-lg transition-shadow"
             >
               {/* Number badge */}
-              <div className="absolute -top-4 -left-4 w-16 h-16 rounded-full bg-gradient-to-br from-vyapaar-blue to-vyapaar-blue-light flex items-center justify-center text-white font-bold text-xl shadow-lg">
+              <div className="absolute -top-4 -left-4 w-16 h-16 rounded-full bg-gradient-to-br from-blue-800 to-blue-700 flex items-center justify-center text-white font-bold text-xl shadow-lg">
                 {step.number}
               </div>
 

@@ -30,7 +30,7 @@
   --platform-text: #0f172a;
   --platform-text-muted: #64748b;
   
-  --platform-brand: var(--vyapaar-blue);
+  --platform-brand: #1d4ed8;
   --platform-brand-soft: var(--vyapaar-blue-soft);
   --platform-accent: var(--vyapaar-gold);
   
@@ -103,18 +103,13 @@
 /* Gold accent gradient */
 .gold-gradient {
   background: linear-gradient(135deg, var(--vyapaar-gold) 0%, var(--vyapaar-gold-light) 100%);
+  color: var(--vyapaar-navy);
 }
 
 /* Smooth animations */
 @media (prefers-reduced-motion: no-preference) {
   .platform-page {
     scroll-behavior: smooth;
-  }
-  
-  * {
-    transition-property: color, background-color, border-color, transform, opacity;
-    transition-duration: 200ms;
-    transition-timing-function: ease-in-out;
   }
 }
 

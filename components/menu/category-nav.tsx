@@ -19,18 +19,22 @@ export function CategoryNav({
   onCategoryClick,
   lang,
 }: CategoryNavProps) {
+  const railRef = React.useRef<HTMLDivElement | null>(null);
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
 
-  // Auto-scroll active tab into view
+  // Keep the active pill centered by scrolling only the horizontal rail.
   React.useEffect(() => {
+    const rail = railRef.current;
     const btn = tabRefs.current[activeId];
-    if (btn) {
-      btn.scrollIntoView({
-        behavior: "auto",
-        block: "nearest",
-        inline: "center",
-      });
-    }
+    if (!rail || !btn) return;
+
+    const prefersReducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    rail.scrollTo({
+      left: btn.offsetLeft - (rail.clientWidth - btn.offsetWidth) / 2,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
   }, [activeId]);
 
   const getCategoryLabel = (cat: Category) => {
@@ -42,23 +46,28 @@ export function CategoryNav({
 
   return (
     <nav
-      className="lg:hidden sticky top-[var(--header-h)] z-20 bg-background border-b border-border"
+      className="lg:hidden sticky top-[var(--header-h)] z-20 bg-surface/95 border-b border-border"
       style={{ height: "var(--nav-h)" }}
       aria-label="Menu categories"
     >
       <div className="mx-auto w-full px-4 sm:px-6 max-w-2xl">
-        <div className="category-nav-scroll flex gap-2 overflow-x-auto no-scrollbar py-3 -mx-4 px-4">
+        <div
+          ref={railRef}
+          className="category-nav-scroll relative flex gap-2 overflow-x-auto no-scrollbar py-3 -mx-4 px-4"
+          style={{ scrollSnapType: "none" }}
+        >
           {categories.map((cat) => {
             const isActive = cat.id === activeId;
             return (
               <button
                 key={cat.id}
+                data-category-id={cat.id}
                 ref={(el) => {
                   tabRefs.current[cat.id] = el;
                 }}
                 type="button"
                 onClick={() => onCategoryClick(cat.id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all shrink-0 min-h-[44px] ${
+                className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors shrink-0 min-h-[44px] ${
                   isActive
                     ? "bg-brand text-white shadow-md"
                     : "bg-surface border border-border text-text hover:bg-surface-2"

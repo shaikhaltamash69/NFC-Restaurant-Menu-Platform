@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="flex min-h-dvh bg-white dark:bg-zinc-950">
+    <main className="relative flex min-h-dvh bg-white dark:bg-zinc-950">
+      <div className="absolute right-4 top-4 z-20"><ThemeToggle /></div>
       <div className="relative hidden w-1/2 overflow-hidden bg-gradient-to-br from-[#0a1a33] via-[#0a2347] to-[#0a1a33] lg:flex">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(59,130,246,0.1),transparent_50%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_60%,rgba(245,158,11,0.08),transparent_50%)]" />

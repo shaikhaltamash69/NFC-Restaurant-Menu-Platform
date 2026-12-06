@@ -2,51 +2,121 @@ import * as React from "react";
 
 export interface UseScrollSpyOptions {
   sectionIds: string[];
-  rootMargin?: string;
-  threshold?: number | number[];
 }
 
-export function useScrollSpy({
-  sectionIds,
-  rootMargin = "-130px 0px -60% 0px",
-  threshold = [0, 0.25],
-}: UseScrollSpyOptions) {
-  const [activeId, setActiveId] = React.useState<string>(sectionIds[0] ?? "");
-  const sectionRefs = React.useRef<Record<string, HTMLElement | null>>({});
+export function getStickyOffsetPx() {
+  const root = document.documentElement;
+  const stickyOffset = getComputedStyle(root).getPropertyValue("--sticky-offset").trim();
+  const rootFontSize = Number.parseFloat(getComputedStyle(root).fontSize) || 16;
+  const terms = stickyOffset.match(/-?\d*\.?\d+(?:rem|px)/g);
 
-  React.useEffect(() => {
-    if (sectionIds.length === 0) return;
+  if (!terms) return 0;
+  return terms.reduce((total, term) => {
+    const value = Number.parseFloat(term);
+    return total + (term.endsWith("rem") ? value * rootFontSize : value);
+  }, 0);
+}
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visibleEntries = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+export function useScrollSpy({ sectionIds }: UseScrollSpyOptions) {
+  const [activeId, setActiveState] = React.useState<string>(sectionIds[0] ?? "");
+  const activeIdRef = React.useRef(activeId);
+  const sectionIdsRef = React.useRef(sectionIds);
+  const sectionRefs = React.useRef(new Map<string, HTMLElement>());
+  const lockUntilRef = React.useRef(0);
+  const lockTimerRef = React.useRef<number | null>(null);
+  const frameRef = React.useRef<number | null>(null);
 
-        if (visibleEntries[0]) {
-          const id = visibleEntries[0].target.getAttribute("data-section-id");
-          if (id) setActiveId(id);
-        }
-      },
-      { rootMargin, threshold }
-    );
+  activeIdRef.current = activeId;
+  sectionIdsRef.current = sectionIds;
 
-    for (const id of sectionIds) {
-      const el = sectionRefs.current[id];
-      if (el) observer.observe(el);
-    }
-
-    return () => observer.disconnect();
-  }, [sectionIds, rootMargin, threshold]);
-
-  const registerSection = React.useCallback((id: string, el: HTMLElement | null) => {
-    sectionRefs.current[id] = el;
+  const setActiveId = React.useCallback((nextId: string) => {
+    if (activeIdRef.current === nextId) return;
+    activeIdRef.current = nextId;
+    setActiveState(nextId);
   }, []);
 
-  return {
-    activeId,
-    setActiveId,
-    registerSection,
-    sectionRefs,
-  };
+  const registerSection = React.useCallback(
+    (id: string, element: HTMLElement | null) => {
+      if (element) sectionRefs.current.set(id, element);
+      else sectionRefs.current.delete(id);
+    },
+    []
+  );
+
+  const computeActiveId = React.useCallback(() => {
+    const ids = sectionIdsRef.current;
+    if (ids.length === 0) return;
+
+    const root = document.documentElement;
+    const offsetPx = getStickyOffsetPx();
+    const threshold = offsetPx + 24;
+    const atBottom = window.scrollY + window.innerHeight >= root.scrollHeight - 1;
+
+    let nextId = ids[0];
+    if (atBottom) {
+      nextId = ids[ids.length - 1];
+    } else {
+      for (const id of ids) {
+        const section = sectionRefs.current.get(id);
+        if (section && section.getBoundingClientRect().top <= threshold) nextId = id;
+      }
+    }
+
+    if (activeIdRef.current !== nextId) setActiveId(nextId);
+  }, [setActiveId]);
+
+  const scheduleCompute = React.useCallback(() => {
+    if (frameRef.current !== null) return;
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      if (performance.now() < lockUntilRef.current) return;
+      computeActiveId();
+    });
+  }, [computeActiveId]);
+
+  const lockSpy = React.useCallback(
+    (ms: number) => {
+      if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+
+      if (ms <= 0) {
+        lockUntilRef.current = 0;
+        scheduleCompute();
+        return;
+      }
+
+      lockUntilRef.current = performance.now() + ms;
+      lockTimerRef.current = window.setTimeout(() => {
+        lockTimerRef.current = null;
+        lockUntilRef.current = 0;
+        scheduleCompute();
+      }, ms);
+    },
+    [scheduleCompute]
+  );
+
+  React.useEffect(() => {
+    const onScrollEnd = () => lockSpy(0);
+    window.addEventListener("scroll", scheduleCompute, { passive: true });
+    window.addEventListener("resize", scheduleCompute, { passive: true });
+    window.addEventListener("scrollend", onScrollEnd);
+    scheduleCompute();
+
+    return () => {
+      window.removeEventListener("scroll", scheduleCompute);
+      window.removeEventListener("resize", scheduleCompute);
+      window.removeEventListener("scrollend", onScrollEnd);
+      if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+      if (lockTimerRef.current !== null) window.clearTimeout(lockTimerRef.current);
+    };
+  }, [lockSpy, scheduleCompute]);
+
+  React.useEffect(() => {
+    if (!sectionIds.includes(activeIdRef.current)) {
+      setActiveId(sectionIds[0] ?? "");
+    }
+    scheduleCompute();
+  }, [scheduleCompute, sectionIds, setActiveId]);
+
+  return { activeId, setActiveId, lockSpy, registerSection };
 }
