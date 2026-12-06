@@ -52,7 +52,7 @@ export const SITE_CONFIG = {
   
   // Legal
   legal: {
-    year: "2025",
+    year: new Date().getFullYear(),
     owner: "Vyapaar",
   },
 } as const;
