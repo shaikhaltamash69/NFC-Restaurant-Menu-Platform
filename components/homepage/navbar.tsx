@@ -2,15 +2,12 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { Moon, Sun } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("dark");
-  const [mounted, setMounted] = useState(false);
-
   // Handle scroll
   useEffect(() => {
     const handleScroll = () => {
@@ -19,35 +16,6 @@ export function Navbar() {
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
-
-  // Initialize theme on mount
-  useEffect(() => {
-    setMounted(true);
-    const savedTheme = localStorage.getItem("theme");
-    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const initialTheme = (savedTheme as "light" | "dark") || (prefersDark ? "dark" : "light");
-    setTheme(initialTheme);
-    
-    // Apply theme immediately
-    if (initialTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  }, []);
-
-  const toggleTheme = () => {
-    const newTheme = theme === "dark" ? "light" : "dark";
-    
-    setTheme(newTheme);
-    localStorage.setItem("theme", newTheme);
-    
-    if (newTheme === "dark") {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-  };
 
   const navLinks = [
     { label: "How it works", href: "#how-it-works" },
@@ -90,24 +58,7 @@ export function Navbar() {
 
           {/* Right actions */}
           <div className="flex items-center gap-3">
-            {/* Theme toggle - only show when mounted */}
-            {mounted && (
-              <button
-                onClick={toggleTheme}
-                aria-label="Toggle theme"
-                className={`p-2 rounded-full transition-colors ${
-                  isScrolled
-                    ? "hover:bg-platform-border"
-                    : "hover:bg-white/10"
-                }`}
-              >
-                {theme === "dark" ? (
-                  <Sun className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
-                ) : (
-                  <Moon className={`h-5 w-5 ${isScrolled ? "text-platform-text" : "text-white"}`} />
-                )}
-              </button>
-            )}
+            <ThemeToggle variant={isScrolled ? "default" : "overlay"} />
 
             <Link
               href="/login"

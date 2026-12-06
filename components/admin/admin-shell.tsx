@@ -17,6 +17,7 @@ import { exitImpersonationAction } from "@/app/actions/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 import type { Restaurant, UserRole } from "@/types/database";
 
@@ -47,9 +48,12 @@ export function AdminShell({
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex md:w-64 md:flex-col md:border-r border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
         <div className="p-5 border-b border-zinc-100 dark:border-zinc-800">
-          <Link href="/admin" className="inline-block mb-4">
-            <TapMenuLogo className="h-8 text-[#0a1a33] dark:text-white" />
-          </Link>
+          <div className="mb-4 flex items-center justify-between">
+            <Link href="/admin" className="inline-block">
+              <TapMenuLogo className="h-8 text-[#0a1a33] dark:text-white" />
+            </Link>
+            <ThemeToggle />
+          </div>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-base truncate">{restaurant.name}</span>
@@ -149,6 +153,7 @@ export function AdminShell({
               <ExternalLink className="h-3.5 w-3.5" />
               Live
             </a>
+            <ThemeToggle />
             <form action={signOutAction}>
               <button
                 type="submit"

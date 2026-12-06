@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { LayoutGrid, LogOut } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { cn } from "@/lib/utils";
 
 export function DevShell({
@@ -48,6 +49,7 @@ export function DevShell({
             <span className="hidden sm:inline truncate max-w-[200px]">
               {userEmail}
             </span>
+            <ThemeToggle />
             <form action={signOutAction}>
               <button
                 type="submit"

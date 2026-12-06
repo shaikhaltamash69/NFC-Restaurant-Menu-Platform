@@ -3,11 +3,15 @@ import { LoginForm } from "./login-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import Link from "next/link";
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-dvh bg-white dark:bg-zinc-950">
+    <main className="relative flex min-h-dvh bg-white dark:bg-zinc-950">
+      <div className="absolute right-4 top-4 z-20">
+        <ThemeToggle />
+      </div>
       {/* Left Panel - Branding */}
       <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-[#0a1a33] via-[#0a2347] to-[#0a1a33] relative overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_50%,rgba(59,130,246,0.1),transparent_50%)]" />

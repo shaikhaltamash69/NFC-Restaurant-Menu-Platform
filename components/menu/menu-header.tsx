@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Share2 } from "lucide-react";
-import { ThemeToggle } from "./theme-toggle";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 type LangCode = "en" | "hi" | "mr";
 
@@ -134,7 +134,7 @@ export function MenuHeader({
               isScrolled ? "" : "bg-black/35 backdrop-blur p-0.5"
             }`}
           >
-            <ThemeToggle isOverHero={!isScrolled} />
+            <ThemeToggle variant={isScrolled ? "default" : "overlay"} />
           </div>
         </div>
       </div>
