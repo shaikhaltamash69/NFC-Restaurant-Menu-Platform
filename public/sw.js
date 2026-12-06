@@ -1,4 +1,4 @@
-const CACHE_NAME = "tapmenu-v1";
+const CACHE_NAME = "tapmenu-v2";
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -21,6 +21,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/_next/static/")) return;
 
   // Network-first with offline cache fallback for public restaurant menus (/r/*)
   if (url.pathname.startsWith("/r/")) {
