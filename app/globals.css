@@ -90,6 +90,15 @@
   --color-platform-brand: var(--platform-brand);
   --color-platform-brand-soft: var(--platform-brand-soft);
   --color-platform-accent: var(--platform-accent);
+  --color-vyapaar-navy: var(--vyapaar-navy);
+  --color-vyapaar-navy-light: var(--vyapaar-navy-light);
+  --color-vyapaar-navy-dark: var(--vyapaar-navy-dark);
+  --color-vyapaar-blue: var(--vyapaar-blue);
+  --color-vyapaar-blue-light: var(--vyapaar-blue-light);
+  --color-vyapaar-blue-soft: var(--vyapaar-blue-soft);
+  --color-vyapaar-gold: var(--vyapaar-gold);
+  --color-vyapaar-gold-light: var(--vyapaar-gold-light);
+  --color-vyapaar-gold-soft: var(--vyapaar-gold-soft);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);

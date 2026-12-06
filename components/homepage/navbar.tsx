@@ -74,7 +74,7 @@ export function Navbar() {
               href={getWhatsAppLink(WHATSAPP_MESSAGES.getQuote)}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-4 py-2 rounded-full bg-gradient-to-r from-vyapaar-gold to-vyapaar-gold-light text-vyapaar-navy font-semibold text-sm hover:shadow-lg hover:scale-105 transition-all"
+              className="px-4 py-2 rounded-full gold-gradient text-vyapaar-navy font-semibold text-sm hover:shadow-lg hover:scale-105 transition-all"
             >
               Get a quote
             </a>

@@ -4,7 +4,7 @@ export function NfcStand({ className = "" }: { className?: string }) {
   return (
     <div aria-hidden="true" className={`pointer-events-none ${className}`}>
       <div className="relative">
-        <div className="relative flex h-32 w-24 items-center justify-center rounded-lg border-2 border-vyapaar-gold/30 bg-gradient-to-br from-gray-800 to-gray-900 shadow-2xl">
+        <div className="relative flex h-32 w-24 items-center justify-center rounded-lg border-2 border-vyapaar-gold/50 bg-gradient-to-br from-gray-700 to-gray-900 shadow-2xl">
           <div className="absolute inset-0 rounded-lg bg-vyapaar-gold/5 blur-sm" />
           <TapMenuLogo
             iconOnly

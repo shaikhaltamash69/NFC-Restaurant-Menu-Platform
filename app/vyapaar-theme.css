@@ -103,6 +103,7 @@
 /* Gold accent gradient */
 .gold-gradient {
   background: linear-gradient(135deg, var(--vyapaar-gold) 0%, var(--vyapaar-gold-light) 100%);
+  color: var(--vyapaar-navy);
 }
 
 /* Smooth animations */
