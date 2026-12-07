@@ -17,7 +17,6 @@ jobs:
       NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-cookie-secret-not-for-use
       AWS_ENDPOINT_URL_S3: https://storage.example.invalid
       AWS_REGION: us-east-1
-      NEXT_PUBLIC_APP_URL: http://localhost:3000
       REQUIRE_VERIFIED_EMAIL: "false"
       ANALYTICS_SALT: ci-only-placeholder-salt
       GEMINI_MODEL: gemini-2.5-flash
@@ -33,6 +32,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:cf
+        env:
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
       - name: Wrangler dry run and size report
         shell: bash
         run: |
