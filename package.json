@@ -2,6 +2,9 @@
   "name": "nfc-restaurant-menu-platform",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=22"
+  },
   "author": {
     "name": "Altamash Shaikh",
     "email": "altamashshaikh0069@gmail.com",
@@ -25,15 +28,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:cf": "opennextjs-cloudflare build",
+    "preview:cf": "opennextjs-cloudflare build && wrangler dev",
+    "deploy:cf": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1184.0",
-    "@aws-sdk/s3-presigned-post": "^3.1184.0",
-    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/playfair-display": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
@@ -41,14 +44,13 @@
     "@neon/config": "^1.14.16",
     "@neon/env": "^2.1.19",
     "@neondatabase/serverless": "^1.2.2",
+    "aws4fetch": "^1.0.20",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
-    "files-sdk": "^3.2.1",
     "lucide-react": "^1.87.0",
     "next": "16.5.0",
-    "pdf-parse": "^2.4.5",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

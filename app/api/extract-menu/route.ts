@@ -117,8 +117,8 @@ export async function POST(request: NextRequest) {
       );
 
       // Generate presigned URL for preview
-      const { menuUploads } = await import("@/lib/storage");
-      const signedUrl = await menuUploads.url(upload.file_url, { expiresIn: 3600 });
+      const { getMenuFileUrl } = await import("@/lib/storage");
+      const signedUrl = await getMenuFileUrl(upload.file_url, 3600);
 
       return NextResponse.json({
         uploadId,

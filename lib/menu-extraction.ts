@@ -48,64 +48,6 @@ CRITICAL RULES:
 
 SCAN THE ENTIRE IMAGE. Return ONLY the JSON object. No explanations, no markdown.`;
 
-const TEXT_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
-
-TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu TEXT with MAXIMUM ACCURACY.
-
-The text below was extracted from a PDF menu. Parse it and structure it into the JSON format.
-
-OUTPUT FORMAT (strict JSON only, no markdown, no code fences):
-{
-  "categories": [
-    {
-      "name": "Category Name",
-      "items": [
-        {
-          "name": "Dish Name",
-          "description": "Full description if visible, otherwise empty string",
-          "price": 250,
-          "diet": "veg" | "non_veg" | "egg" | "vegan",
-          "variants": [
-            { "label": "Half", "price": 160 },
-            { "label": "Full", "price": 280 }
-          ],
-          "confidence_notes": []
-        }
-      ]
-    }
-  ]
-}
-
-CRITICAL RULES:
-1. ACCURACY: Extract exact text. Don't hallucinate dish names or prices.
-2. PRICES: Extract exact prices. If a price is illegible/missing, set to 0 and add "Missing price - needs manual review" to confidence_notes.
-3. VARIANTS: If multiple sizes exist, create variant objects with their prices.
-4. DIET TYPE: Determine from dish name, keywords, or ingredients.
-5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
-6. CATEGORIES: Group dishes under correct section headers.
-
-Return ONLY the JSON object. No explanations, no markdown.
-
-MENU TEXT:
----
-{{MENU_TEXT}}
----`;
-
-/**
- * Extract text from PDF buffer using pdf-parse v2 API
- */
-async function extractTextFromPdf(bytes: Uint8Array): Promise<string> {
-  try {
-    const { PDFParse } = await import("pdf-parse");
-    const parser = new PDFParse({ data: Buffer.from(bytes) });
-    const result = await parser.getText();
-    await parser.destroy();
-    return result.text.trim();
-  } catch (error) {
-    throw new Error(`PDF text extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-  }
-}
-
 /**
  * Compute SHA-256 hash of file bytes for caching
  */
@@ -252,51 +194,6 @@ async function extractWithGemini(
 }
 
 /**
- * Extract using Gemini text-only mode
- */
-async function extractWithGeminiText(
-  menuText: string,
-  model: string
-): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const prompt = TEXT_EXTRACTION_PROMPT.replace('{{MENU_TEXT}}', menuText);
-  
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-        topP: 0.95,
-        topK: 40,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini text error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  if (!text) throw new Error("Gemini returned empty response");
-  
-  return JSON.parse(text);
-}
-
-/**
  * Extract using Groq (qwen/qwen3.8-27b vision model)
  */
 async function extractWithGroq(
@@ -401,86 +298,7 @@ export async function extractMenuFromImage(input: {
     }
   }
   
-  // Handle PDFs: extract text first, then use text-only models if sufficient
-  if (input.mimeType === "application/pdf") {
-    console.log("[Menu Extraction] PDF detected, extracting text...");
-    const menuText = await extractTextFromPdf(input.bytes);
-    
-    // If text is sufficient (>50 chars), use text-only extraction
-    if (menuText && menuText.length >= 50) {
-      console.log(`[Menu Extraction] Extracted ${menuText.length} characters from PDF`);
-      
-      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
-      
-      // Try Gemini primary (text)
-      if (process.env.GEMINI_API_KEY) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiPrimary} (text)`,
-          () => extractWithGeminiText(menuText, geminiPrimary)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Gemini fallback (text)
-      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiFallback} (text)`,
-          () => extractWithGeminiText(menuText, geminiFallback)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-    } else {
-      // PDF has insufficient text - treat as image-based PDF
-      console.log("[Menu Extraction] PDF text insufficient (<50 chars), treating as image PDF");
-      const base64Data = Buffer.from(input.bytes).toString("base64");
-      
-      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
-      
-      // Try Gemini primary (vision with PDF)
-      if (process.env.GEMINI_API_KEY) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiPrimary} (PDF vision)`,
-          () => extractWithGemini(base64Data, "application/pdf", geminiPrimary)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Gemini fallback (vision with PDF)
-      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiFallback} (PDF vision)`,
-          () => extractWithGemini(base64Data, "application/pdf", geminiFallback)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Groq (vision)
-      if (process.env.GROQ_API_KEY) {
-        const result = await attemptExtraction(
-          "Groq qwen/qwen3.8-27b",
-          () => extractWithGroq(base64Data, input.mimeType)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // All providers failed
-      throw new Error("All AI providers failed or are unavailable");
-    }
-  }
-  
-  // Handle images: vision models only
+  // PDFs are sent directly to Gemini as inline data; no local PDF parser is bundled.
   const base64Data = Buffer.from(input.bytes).toString("base64");
   const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
   const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
@@ -508,7 +326,7 @@ export async function extractMenuFromImage(input: {
   }
   
   // Try Groq (vision)
-  if (process.env.GROQ_API_KEY) {
+  if (input.mimeType !== "application/pdf" && process.env.GROQ_API_KEY) {
     const result = await attemptExtraction(
       "Groq qwen/qwen3.8-27b",
       () => extractWithGroq(base64Data, input.mimeType)
