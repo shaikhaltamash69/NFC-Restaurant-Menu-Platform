@@ -1,50 +1,52 @@
-# Cloudflare Workers port: setup notes
+# Cloudflare Workers port
 
-## Progress and host requirement
+## Host and build status
 
-The port is on branch `chore/cloudflare-workers`, based on the merged launch-hardening commit `88da6cc`. This branch is published to GitHub so it can be continued from another computer.
+Work on this port stays on `chore/cloudflare-workers`. Node.js 22 is pinned in `.nvmrc`, `package.json`, and the Codespaces devcontainer. The OpenNext Cloudflare adapter (1.20.20) supports this app's Next.js 16.5 build, but its build currently fails on this Windows host while creating a symlink:
 
-The current working host for this continuation is Windows 11 with Node.js 22.23.5 active through the extracted Node 22 distribution in PowerShell. Keep the installed Wrangler and esbuild versions; do not downgrade them to work around host or runtime incompatibilities.
-
-The latest OpenNext Cloudflare adapter checked for this work is 1.20.20. Its release notes include Next.js 16.5 fixes, and its current docs support Next.js 16. The adapter has experimental support for Next.js 16 `proxy.ts` (Node middleware); this app's auth proxy still needs preview verification.
-
-References:
-
-- [OpenNext Cloudflare releases](https://github.com/opennextjs/opennextjs-cloudflare/releases)
-- [OpenNext supported Next.js versions and features](https://opennext.js.org/cloudflare)
-- [Wrangler system requirements](https://www.npmjs.com/package/wrangler)
-- [esbuild release notes](https://github.com/evanw/esbuild/releases)
-
-## Continue from Windows
-
-Use Windows 11 (or Linux/WSL2 on a supported host) with Node.js 22. In PowerShell, from the repository:
-
-```powershell
-git fetch origin
-git switch chore/cloudflare-workers
-git pull
-node --version
-npm ci
-npx wrangler login
-npx wrangler whoami
+```text
+Error: EPERM: operation not permitted, symlink
+...\.next\standalone\node_modules\@aws-sdk\client-s3
+-> ...\.open-next\server-functions\default\.next\node_modules\@aws-sdk\client-s3-ecbef8e33fd0b8f0
 ```
 
-`node --version` should report Node 22. Do not select a production domain or run `wrangler deploy` against one. The spike must deploy only to the `workers.dev` preview. If using WSL2, clone and build inside the Linux filesystem (for example under `~/src`), not a mounted Windows drive.
+OpenNext warns that it is not fully compatible with Windows and recommends WSL. Do not enable Windows developer-mode symlink hacks or replace symlinks with copies. The supported verification paths for this branch are:
 
-The Cloudflare dashboard's Git repository wizard is not needed for this CLI spike; the initial adapter build and preview use Wrangler from this branch. Keep Cloudflare credentials in Wrangler's login flow and application secrets in local `.dev.vars`/Worker secrets. Never commit those files or paste secret values into logs or chat.
+- Push to `chore/cloudflare-workers` and inspect the **Cloudflare build** GitHub Actions workflow. It runs install, typecheck, tests, Next build, OpenNext build, and a Wrangler dry run, then records Worker upload/gzip sizes and the largest `.open-next` files in the Actions summary.
+- Open the repository in Codespaces. The `.devcontainer` uses Node 22 and runs `npm ci` after creation. Run `npm run build:cf` there.
+- For local Linux builds, use WSL2 and clone/build inside the Linux filesystem, not under `/mnt/c`.
 
-## OpenNext findings
+The workflow uses harmless placeholder environment values and does not need secrets. At build time it sets `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `NEXT_PUBLIC_APP_URL`, `REQUIRE_VERIFIED_EMAIL`, `ANALYTICS_SALT`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, and `NEXTJS_ENV`. Database access during prerender is wrapped in error handling and should degrade to demo/empty menu data when the placeholder DB is unreachable.
 
-- OpenNext's latest adapter release is 1.20.20. It notes Next.js 16.5 cache-entry and server-action fixes. Node middleware / Next.js 16 `proxy.ts` support remains marked experimental.
-- Cache Components are not fully supported by the adapter. `cacheComponents` is disabled and the public menu uses `unstable_cache` with the `menu-slug-<slug>` and `menu-<restaurantId>` tags for one hour. Server Actions use `updateTag` for immediate read-your-own-writes; Route Handlers use `revalidateTag(tag, { expire: 0 })`.
-- OpenNext's current small-site ISR guidance uses R2 for the incremental cache, a Durable Objects queue, and D1 tag cache. R2 may require billing/payment setup. Do not create paid resources or bind the production domain without the owner's explicit decision. Evaluate a no-cost viable configuration and document any resource or billing requirement before proceeding.
+## Adapter and caching
 
-## Current port status
+- `cacheComponents` is off because the adapter does not fully support it. Public menu reads use `unstable_cache` for one hour and keep the `menu-slug-<slug>` and `menu-<restaurantId>` tags. Server Actions use Next 16 `updateTag`; Route Handlers use `revalidateTag(tag, { expire: 0 })`.
+- `open-next.config.ts` selects KV incremental cache, D1 tag cache, and the adapter's in-memory revalidation queue. KV is eventually consistent; the memory queue only deduplicates per isolate and is not durable background processing. This avoids R2 and Durable Objects.
+- `wrangler.jsonc` sets `nodejs_compat`, `workers_dev: true`, and the `WORKER_SELF_REFERENCE` binding. It has no custom domain or routes. KV and D1 IDs are zeroed placeholders; create free resources and replace them before remote preview:
 
-The OpenNext Cloudflare adapter and Wrangler are declared in `package.json` and `package-lock.json`. Configuration and preview readiness are still being verified. `.dev.vars` and its variants are ignored by Git. No secrets are stored in the repository.
+  ```powershell
+  npx wrangler kv namespace create NEXT_INC_CACHE_KV
+  npx wrangler d1 create nfc-restaurant-menu-cache
+  ```
 
-Step 1 typecheck, all 68 original tests, and the production build pass on Node.js 22.23.5. With `@neondatabase/serverless`, the production server returned 200 from `/api/health` and `/r/bombay-spice-house`; the latter served the real Bombay Spice House menu. The local command sandbox blocks WebSocket TCP connects with `EACCES` on port 443, so database-backed checks were run outside that sandbox.
+- `npm run build:cf` builds the Worker. `npm run preview:cf` builds and runs the local Wrangler preview. `npm run deploy:cf` deploys with the current config; only deploy after confirming Wrangler will use the `workers.dev` hostname.
+- `.dev.vars.example` lists all variables in `.env.example`; copy it to `.dev.vars` for local Wrangler use. `.dev.vars` and variants are gitignored. Set remote secrets with `npx wrangler secret put NAME`; Wrangler prompts for values. Never put secret values in `wrangler.jsonc` or Git.
 
-Cache verification on the production server: warmed `/r/bombay-spice-house`, temporarily changed Butter Chicken from ₹450 to ₹451 in Neon, confirmed the public page continued to show the cached ₹450 before invalidation, then POSTed the restaurant ID and slug to `/api/revalidate`. The next public request showed ₹451 within 372 ms. The original price was restored and the cache revalidated. This exercised the real database cache and the Route Handler's `revalidateTag(..., { expire: 0 })` path. An authenticated admin UI/server-action edit using `updateTag` remains **PENDING** because no admin session was available to this shell.
+Non-secret runtime variables in Wrangler `vars`: `NEXT_PUBLIC_APP_URL`, `REQUIRE_VERIFIED_EMAIL`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION`. Add `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` as vars for Neon Auth. Set `NEXTJS_ENV=production` on the remote Worker.
 
-The database runtime now uses `@neondatabase/serverless` with pooled `DATABASE_URL`; Workers create and close WebSocket clients per query or transaction, while Node uses the node-postgres-compatible `Pool`. `BEGIN`/`COMMIT`/`ROLLBACK` statements stay on the same client. `getDirectDb()` continues to use `DATABASE_URL_UNPOOLED` for local migration scripts.
+Use `wrangler secret put` for `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, provider API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), `REVALIDATE_SECRET`, and `ANALYTICS_SALT`.
+
+## Completed and remaining verification
+
+- The database driver is `@neondatabase/serverless`, with pooled `DATABASE_URL`, Node-compatible Pool behavior, and per-query/per-transaction WebSocket clients on Workers. `BEGIN`/`COMMIT`/`ROLLBACK` remain on the same client. The app uses `aws4fetch` for Neon S3-compatible uploads, deletes, presigned URLs, and downloads in `restaurant-assets` and `menu-uploads`. The AWS SDK trio and `pdf-parse` are removed. PDFs are sent to Gemini as inline data.
+- Node 22 typecheck and all 73 tests passed. The ordinary Next build passed. The Windows OpenNext build failure above remains to be verified by Linux CI.
+- `/api/health` returned 200 and `/r/bombay-spice-house` returned real menu data on the local production server. A warmed menu kept the old Butter Chicken price after a temporary database edit, then showed the new price 372 ms after calling `/api/revalidate`; the original price was restored and revalidated. This verifies cached data and Route Handler tag invalidation. An authenticated admin edit through Server Action `updateTag` remains **PENDING**.
+
+Remaining work after the Linux workflow passes:
+
+1. Create free KV and D1 resources, replace the placeholder IDs, and publish only to the `workers.dev` preview.
+2. Verify `proxy.ts`/Neon Auth on Workers: session check, `/login` redirect, profile provisioning, sign-up gate, pending flow, invite signup, `/dev`, and `/admin` access.
+3. Measure compressed Worker size (top contributors), cold start, and p50/p99 CPU for `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login. Verify the menu, admin edit propagation, invite signup, image upload, theme toggle, category scroll, tracking 204, login/logout, and `/request-access`.
+4. Report GO only if compressed size is under about 2.8 MB and p99 CPU stays under about 10 ms for the public menu and admin pages. Otherwise report exact measurements and what Workers Paid would address. Keep Vercel deployable; any later DNS plan changes only the app record and rolls back by pointing it back.
+
+Do not create paid resources or configure a production domain during this port.
