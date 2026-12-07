@@ -40,9 +40,15 @@ jobs:
           set -euo pipefail
           log_file="$(mktemp)"
           npx wrangler deploy --dry-run --outdir .wrangler-dry 2>&1 | tee "$log_file"
+          if grep -R -F -q 'WebSocket was closed before the connection was established' .wrangler-dry; then
+            echo "Node-only ws implementation leaked into the Worker bundle." >&2
+            exit 1
+          fi
           {
             echo "## Cloudflare Worker upload size"
             grep -Ei 'Total Upload|gzip' "$log_file" || echo "Wrangler did not print a recognized upload/gzip size line. See the log above."
+            echo
+            echo "Node-only ws implementation marker: absent from Worker bundle"
             echo
             echo "## 15 largest files in .open-next"
             find .open-next -type f -printf '%s\t%p\n' | sort -nr | sed -n '1,15p' | awk -F '\t' '{ printf "- %s bytes: `%s`\n", $1, $2 }'
