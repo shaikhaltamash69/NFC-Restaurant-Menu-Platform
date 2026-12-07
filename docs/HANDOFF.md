@@ -1,0 +1,81 @@
+# Cloudflare preview handoff
+
+## Current state
+
+- Working branch: `chore/cloudflare-workers`. Do not merge to `master` until the preview checks below pass.
+- Latest successful preview deploy trigger at handoff start: `1a8f06c` (`chore: retry workers.dev preview deploy [deploy]`).
+- Preview: <https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev>. No custom domain is configured.
+- Deploy trigger: push to `chore/cloudflare-workers` with `[deploy]` anywhere in the commit message. The deploy job also checks the exact branch and push event; pull requests cannot deploy. Deploys are serialized.
+- Wrangler dry-run size: **2,315.30 KiB gzip** (about 2.26 MiB). Node-only `ws` is absent from the Worker bundle.
+- Latest successful run: Cloudflare build **#18**, triggered by commit `1a8f06c`. Find it in the [Cloudflare build workflow](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/workflows/cloudflare-build.yml).
+
+## What has been verified
+
+- Linux CI on Node 22: typecheck, 76 tests, OpenNext build, Wrangler dry-run and `ws` exclusion check passed.
+- The deploy job completed successfully on workers.dev.
+- Preview smoke checks passed: `/api/health` 200, `/r/bombay-spice-house` 200, `/login` 200, logged-out `/admin` and `/dev` redirect to `/login`, `/api/track` 204. These checks verify response status and redirects, not authenticated behavior or menu contents.
+- The deploy job created or verified the OpenNext D1 `revalidations` table with an idempotent remote `CREATE TABLE IF NOT EXISTS` before deployment.
+- Neon Auth SDK source inspection found that the sign-in client uses the same-origin `/api/auth` path. Its server API handler forwards the incoming `Origin` header to Neon (falling back to `Referer`, then the request URL origin). No auth client code points at localhost in the Worker build.
+- Installed `@neon/auth` configuration accepts `baseUrl` and cookie settings, but has no app-side `trustedOrigins` option. Neon Auth trusted domains are configured on the Neon branch. See [Neon trusted domains](https://neon.com/docs/auth/guides/configure-domains).
+- SDK source sets auth cookies `Secure`, `HttpOnly`, and `SameSite=Lax` by default; this app does not set a cross-subdomain cookie domain. Actual preview `Set-Cookie` headers still need browser verification.
+
+## Security: rotate exposed credentials
+
+Values from `.env.local` were accidentally included in the assistant context on the college PC. Treat them as compromised. Before relying on the preview again, rotate the exposed database password, Neon Object Storage credential, Gemini and Groq API keys, Neon Auth cookie secret, `REVALIDATE_SECRET`, and `ANALYTICS_SALT`. Update `.env.local` and the matching GitHub Actions secrets; never copy old values into this file or chat. Re-run the deploy trigger after updating GitHub so the Worker receives the new runtime secrets. The old local stash itself remains intact on the college PC; its CSS changes were preserved separately on `backup/theme-css-stash` at commit `68bb0d0` and pushed. Do not merge that branch automatically.
+
+## Known blocker: Neon Auth `Invalid origin`
+
+Login on the preview was reported to fail with **`Invalid origin`** despite correct credentials. The installed SDK proxies the browser `Origin` to Neon; its Worker-facing app configuration cannot override the Neon allowlist. Neon documents that sign-in requests from origins missing from the branch's trusted-domain list fail with `INVALID_ORIGIN`.
+
+On the home PC, open the Neon Console, select the production branch that backs this app, then go to **Auth → Configuration → Domains** and add exactly:
+
+```text
+https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev
+```
+
+Use the scheme, with no trailing slash. Do not add a wildcard. Then retry sign-in. Alternatively, with Neon CLI linked to the correct project and branch:
+
+```bash
+neon neon-auth domain add https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev
+neon neon-auth domain list
+```
+
+This setting is service-side and branch-specific; no code/env change was made to weaken or bypass origin checking. If it still fails, inspect the browser Network entry for `POST /api/auth/sign-in/email`: record the status, response error code/message, and the exact `Origin` header (do not include cookies, request bodies, passwords, or secrets). The SDK's Next server context uses incoming `Origin` or `Referer`; it does not derive these from `x-forwarded-host`. The API proxy's fallback uses the incoming request URL origin. The browser check should confirm the Worker sees the workers.dev origin and that cookie attributes are present.
+
+## GitHub Actions secrets and Cloudflare token
+
+Names only; never place values in this document:
+
+- Deploy credentials: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- App runtime: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `REVALIDATE_SECRET`, `ANALYTICS_SALT`.
+- Optional provider keys may be omitted if unused. The workflow skips empty app secrets and lists skipped names.
+- Cloudflare token permissions used/requested: Workers Scripts Edit, Workers KV Edit, D1 Edit, Workers Tail Read, Account Settings Read, and User Details Read.
+
+Use the same Neon production database that contains migrations `005`, `006`, and `007`. `DATABASE_URL` must be the pooled URL. Do not put secret values in `wrangler.jsonc`, commits, screenshots, issue reports, or chat. `.env.local` is ignored by Git.
+
+## Setup on the home PC
+
+1. Install/use Node 22 (`.nvmrc` pins `22`), clone the repo, and run `git switch chore/cloudflare-workers` followed by `npm ci`.
+2. Use `npx wrangler login` if needed. Do not paste or commit credentials.
+3. Read this handoff. For OpenNext Cloudflare builds, use Codespaces or WSL2/Linux; this Windows setup has hit the known symlink `EPERM` limitation. Do not enable Developer Mode hacks or replace symlinks with copies.
+4. Verify `git status` is clean and the branch is `chore/cloudflare-workers`. The CSS stash is backed up on `backup/theme-css-stash`; inspect that branch and cherry-pick only if you want those theme changes.
+
+## First checks at home
+
+1. Rotate the exposed credentials above and update the local and GitHub copies.
+2. Add the exact workers.dev origin to Neon Auth on the production branch as described above.
+3. Push an empty commit with `[deploy]` after changing GitHub secrets, then confirm the deploy run succeeds.
+4. In a browser, sign in and sign out. Inspect the sign-in request origin and cookie flags if it fails.
+5. Test invite signup and the existing pending/signup gate; verify `/admin` and `/dev` access for the expected roles.
+6. Warm `/r/bombay-spice-house`, change a menu price or toggle an item through the admin UI, and confirm the public menu updates within seconds. This is the outstanding admin-action cache proof for KV plus D1 tag invalidation.
+7. Upload a restaurant logo and a menu image; extract a menu from an image. Record any Worker runtime error exactly, without copying secrets.
+8. Check theme toggle, category scrolling, `/request-access`, login/logout, and `/api/track` 204.
+9. In Cloudflare Workers **Observability/Metrics**, measure p50/p99 CPU by route, including `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login, plus cold start. `wrangler tail` returned no CPU-bearing events in the deployment run.
+10. Decide GO/NO-GO only after auth, the admin cache proof, uploads/extraction, and metrics are complete.
+
+## GO/NO-GO
+
+- Project acceptance targets: compressed Worker below **2.8 MiB** and p99 CPU below **10 ms** on the public menu and admin routes, with the browser checks above passing. Current compressed size meets the size target; CPU and feature checks remain pending, so this is not yet a final GO.
+- Cloudflare's current platform documentation says the old compressed-size cap has been removed in favor of a 64 MiB uncompressed cap on both plans; keep the 2.8 MiB value as this project's budget/acceptance target. See [Worker limits](https://developers.cloudflare.com/workers/platform/limits/) and the [size-limit change](https://developers.cloudflare.com/changelog/post/2026-09-04-increased-worker-size-limit/).
+- Workers Paid starts at $5/month and raises the request CPU ceiling from Free's 10 ms to 30 seconds by default (configurable up to 5 minutes); it allows heavier requests to finish but does not make them use less CPU. Usage beyond included quotas can cost extra. See [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/).
+- Do not merge to `master` until the preview login, admin edit cache proof, uploads, invite signup, and GO criteria are resolved. Keep Vercel deployable for rollback.
