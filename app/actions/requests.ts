@@ -8,8 +8,8 @@ import { getDb } from "../../lib/db";
 import { hashInviteToken } from "../../lib/invite-security";
 import { buildInviteLink } from "../../lib/invite-link";
 import { slugify } from "../../lib/utils";
-import { SITE_CONFIG } from "../../lib/site-config";
 import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "../../lib/access-request-links";
+import { createOwnerInvite } from "../../lib/invites";
 
 const idSchema = z.string().uuid();
 const requestStatusSchema = z.object({ id: idSchema, status: z.enum(["rejected", "spam"]) });
@@ -32,18 +32,6 @@ async function nextRestaurantSlug(client: { query: (sql: string, values?: unknow
     if (!exists.rows.length) return candidate;
   }
   throw new Error("Could not create a unique restaurant link. Change the restaurant name and try again.");
-}
-
-async function createOwnerInvite(client: { query: (sql: string, values?: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }> }, input: {
-  email: string; restaurantId: string; actorId: string;
-}) {
-  const token = randomBytes(32).toString("hex");
-  const invite = await client.query(
-    `INSERT INTO public.invites (email, restaurant_id, member_role, token_hash, expires_at, created_by)
-     VALUES ($1, $2, 'owner', $3, now() + interval '48 hours', $4) RETURNING id`,
-    [input.email, input.restaurantId, hashInviteToken(token), input.actorId],
-  );
-  return { id: String(invite.rows[0].id), link: buildInviteLink(SITE_CONFIG.url, token) };
 }
 
 export async function approveAccessRequestAction(raw: unknown) {

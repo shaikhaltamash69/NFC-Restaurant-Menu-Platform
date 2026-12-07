@@ -13,6 +13,7 @@ import {
 
 vi.mock("../../lib/auth-context", () => ({ requireDevContext: vi.fn() }));
 vi.mock("../../lib/db", () => ({ getDb: vi.fn() }));
+vi.mock("../../lib/invites", () => ({ createOwnerInvite: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 
 const requireDevMock = vi.mocked(requireDevContext);

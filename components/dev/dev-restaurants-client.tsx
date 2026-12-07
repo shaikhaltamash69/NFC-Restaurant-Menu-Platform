@@ -35,6 +35,15 @@ export interface DevRestaurantRow extends Restaurant {
   draftCount: number;
 }
 
+type OwnerInvite = {
+  id: string;
+  slug: string;
+  email: string;
+  link: string;
+  whatsappLink: string;
+  mailtoLink: string;
+};
+
 export function DevRestaurantsClient({
   restaurants,
   totalTaps7d,
@@ -48,6 +57,7 @@ export function DevRestaurantsClient({
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [ownerInvite, setOwnerInvite] = React.useState<OwnerInvite | null>(null);
 
   const [wizardOpen, setWizardOpen] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -81,6 +91,18 @@ export function DevRestaurantsClient({
         status,
       });
       setWizardOpen(false);
+      if ("inviteLink" in res && res.inviteLink && res.inviteEmail && res.whatsappLink && res.mailtoLink) {
+        setOwnerInvite({
+          id: res.id,
+          slug: res.slug,
+          email: res.inviteEmail,
+          link: res.inviteLink,
+          whatsappLink: res.whatsappLink,
+          mailtoLink: res.mailtoLink,
+        });
+        router.refresh();
+        return;
+      }
       router.push(`/dev/restaurants/${res.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create restaurant");
@@ -131,6 +153,53 @@ export function DevRestaurantsClient({
           New Restaurant Wizard
         </Button>
       </div>
+
+      {ownerInvite && (
+        <section
+          role="status"
+          className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30"
+        >
+          <div>
+            <h2 className="font-semibold text-emerald-950 dark:text-emerald-100">
+              Owner invitation ready for {ownerInvite.email}
+            </h2>
+            <p className="text-sm text-emerald-900/80 dark:text-emerald-200">
+              This one-time link expires in 48 hours. Copy or send it now.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              readOnly
+              value={ownerInvite.link}
+              aria-label="Owner invitation link"
+              className="min-w-0 flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm text-zinc-900"
+            />
+            <Button type="button" onClick={() => navigator.clipboard.writeText(ownerInvite.link)}>
+              <Copy className="h-4 w-4" /> Copy invite
+            </Button>
+            <a
+              href={ownerInvite.whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white"
+            >
+              Share on WhatsApp
+            </a>
+            <a
+              href={ownerInvite.mailtoLink}
+              className="inline-flex items-center rounded-lg border border-emerald-400 px-4 py-2 text-sm font-medium text-emerald-950 dark:text-emerald-100"
+            >
+              Email invite
+            </a>
+            <Button type="button" variant="outline" onClick={() => router.push(`/dev/restaurants/${ownerInvite.id}`)}>
+              Open digitization studio
+            </Button>
+            <button type="button" onClick={() => setOwnerInvite(null)} className="px-2 text-sm underline">
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Global Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
