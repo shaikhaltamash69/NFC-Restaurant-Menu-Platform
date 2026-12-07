@@ -4,7 +4,7 @@
 
 The port is on branch `chore/cloudflare-workers`, based on the merged launch-hardening commit `88da6cc`. This branch is published to GitHub so it can be continued from another computer.
 
-The current Codex host is macOS 11.7.10. The latest Wrangler release at the time of this setup is 4.171.0; Wrangler's published system requirements say macOS 13.5+, Windows 11, or a supported Linux distribution. Installing the latest tooling on this Mac failed because its esbuild binary requires macOS 12 or later (`dyld: Symbol not found: _SecTrustCopyCertificateChain`). No project dependencies were added by that failed install. Do not downgrade Wrangler or esbuild to work around this host limit; continue on a supported Windows 11/Linux host.
+The current working host for this continuation is Windows 11 with Node.js 22.23.5 active through the extracted Node 22 distribution in PowerShell. Keep the installed Wrangler and esbuild versions; do not downgrade them to work around host or runtime incompatibilities.
 
 The latest OpenNext Cloudflare adapter checked for this work is 1.20.20. Its release notes include Next.js 16.5 fixes, and its current docs support Next.js 16. The adapter has experimental support for Next.js 16 `proxy.ts` (Node middleware); this app's auth proxy still needs preview verification.
 
@@ -36,9 +36,11 @@ The Cloudflare dashboard's Git repository wizard is not needed for this CLI spik
 ## OpenNext findings
 
 - OpenNext's latest adapter release is 1.20.20. It notes Next.js 16.5 cache-entry and server-action fixes. Node middleware / Next.js 16 `proxy.ts` support remains marked experimental.
-- Cache Components are not fully supported by the adapter. The app currently sets `cacheComponents: true` and uses `"use cache"` in `lib/menu-data.ts`; migrate to classic caching and verify on the preview before considering a deployment.
+- Cache Components are not fully supported by the adapter. `cacheComponents` is disabled and the public menu uses `unstable_cache` with the `menu-slug-<slug>` and `menu-<restaurantId>` tags for one hour. Server Actions use `updateTag` for immediate read-your-own-writes; Route Handlers use `revalidateTag(tag, { expire: 0 })`.
 - OpenNext's current small-site ISR guidance uses R2 for the incremental cache, a Durable Objects queue, and D1 tag cache. R2 may require billing/payment setup. Do not create paid resources or bind the production domain without the owner's explicit decision. Evaluate a no-cost viable configuration and document any resource or billing requirement before proceeding.
 
 ## Current port status
 
-No Cloudflare packages, configs, secrets, or deployments have been created yet. The local npm install was stopped after the OS compatibility failure; `package.json` and `package-lock.json` remain unchanged. Next step on a supported host is to install the current adapter/Wrangler and create the Cloudflare config, then make small, tested commits.
+The OpenNext Cloudflare adapter and Wrangler are declared in `package.json` and `package-lock.json`. Configuration and preview readiness are still being verified. `.dev.vars` and its variants are ignored by Git. No secrets are stored in the repository.
+
+Step 1 typecheck, all 68 tests, and the production build pass on Node.js 22.23.5. The production smoke test returned 200 for `/r/bombay-spice-house`, `/login`, and `/request-access`. `/api/health` returned 503 and the server logged `EACCES` during Neon menu reads; the admin-edit cache proof is **PENDING** until Neon connectivity works.
