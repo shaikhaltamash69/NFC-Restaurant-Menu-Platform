@@ -51,7 +51,6 @@ async function requestObject(
     secretAccessKey: config.secretAccessKey,
     region: config.region,
     service: "s3",
-    retries: 1,
   });
   const headers: Record<string, string> = {
     "x-amz-content-sha256": options.body
@@ -59,11 +58,29 @@ async function requestObject(
       : EMPTY_SHA256,
   };
   if (options.contentType) headers["content-type"] = options.contentType;
-  const response = await client.fetch(objectUrl(bucket, key), {
-    method,
-    headers,
-    body: options.body,
-  });
+  // Pass URL + init to fetch instead of a signed Request. Next.js 16's patched
+  // server fetch reconstructs Request inputs, which changes streamed bodies and
+  // makes S3-compatible stores reject the otherwise valid signature with 501.
+  let response: Response | undefined;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const signed = await client.sign(objectUrl(bucket, key), {
+      method,
+      headers,
+      body: options.body,
+    });
+    try {
+      response = await fetch(signed.url, {
+        method: signed.method,
+        headers: signed.headers,
+        body: options.body,
+      });
+    } catch (error) {
+      if (attempt === 1) throw error;
+      continue;
+    }
+    if ((response.status < 500 && response.status !== 429) || attempt === 1) break;
+  }
+  if (!response) throw new Error(`Neon Object Storage ${method} failed without a response`);
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 300);
     throw new Error(`Neon Object Storage ${method} failed (${response.status}): ${detail}`);

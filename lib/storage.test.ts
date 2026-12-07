@@ -40,13 +40,15 @@ describe("Neon Object Storage presigned URLs", () => {
     expect(url.searchParams.has("X-Amz-Signature")).toBe(true);
   });
 
-  it("signs PUT bodies with their SHA-256 and retries a 501 at most once", async () => {
+  it("signs PUT bytes, retries a 501 once, and uses URL/init fetch", async () => {
     process.env.AWS_ENDPOINT_URL_S3 = "https://storage.example.invalid";
     process.env.AWS_ACCESS_KEY_ID = "test-access-key";
     process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
 
     const requests: Request[] = [];
+    const inputs: Array<RequestInfo | URL> = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      inputs.push(input);
       const request = input instanceof Request ? input : new Request(input, init);
       requests.push(request);
       return new Response("NotImplemented", { status: 501 });
@@ -65,6 +67,7 @@ describe("Neon Object Storage presigned URLs", () => {
     ).join("");
 
     expect(requests).toHaveLength(2);
+    expect(typeof inputs[0]).toBe("string");
     expect(requests[0].headers.get("x-amz-content-sha256")).toBe(expectedHash);
     expect(requests[0].headers.get("x-amz-content-sha256")).not.toBe("UNSIGNED-PAYLOAD");
     expect(requests[0].headers.get("authorization")).toContain("x-amz-content-sha256");
