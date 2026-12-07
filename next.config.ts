@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["ws"],
+  env: {
+    CF_WORKER_BUILD: process.env.CF_WORKER_BUILD ?? "0",
+  },
   images: {
     unoptimized: true,
     remotePatterns: [

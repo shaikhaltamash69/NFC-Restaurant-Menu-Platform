@@ -30,7 +30,7 @@ if (isCloudflareWorker) neonConfig.webSocketConstructor = globalThis.WebSocket;
 
 let nodeWebSocketPromise: Promise<void> | undefined;
 async function ensureNodeWebSocket() {
-  if (isCloudflareWorker) return;
+  if (isCloudflareWorker || process.env.CF_WORKER_BUILD === "1") return;
   nodeWebSocketPromise ??= import("ws").then(({ default: WebSocket }) => {
     neonConfig.webSocketConstructor = WebSocket as unknown as typeof globalThis.WebSocket;
   });
