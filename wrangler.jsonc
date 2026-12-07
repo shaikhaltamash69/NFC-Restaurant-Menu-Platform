@@ -29,8 +29,8 @@
     }
   ],
   "vars": {
-    "NEXT_PUBLIC_APP_URL": "http://localhost:3000",
-    "NEXTJS_ENV": "development",
+    "NEXT_PUBLIC_APP_URL": "https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev",
+    "NEXTJS_ENV": "production",
     "REQUIRE_VERIFIED_EMAIL": "false",
     "GEMINI_MODEL": "gemini-2.5-flash",
     "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",

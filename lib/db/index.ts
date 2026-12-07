@@ -1,12 +1,12 @@
 import {
   Client,
   neonConfig,
+  neon,
   Pool,
   type PoolClient,
   type QueryResult,
   type QueryResultRow,
 } from "@neondatabase/serverless";
-import WebSocket from "ws";
 
 type QueryValues = any[];
 
@@ -24,11 +24,18 @@ export interface Db {
 const cloudflareGlobals = globalThis as typeof globalThis & { WebSocketPair?: unknown };
 const isCloudflareWorker = typeof cloudflareGlobals.WebSocketPair !== "undefined";
 
-// Node gets the ws implementation for local development, tests, and next start.
-// Workers keep the platform WebSocket implementation and never load a module pool.
-neonConfig.webSocketConstructor = isCloudflareWorker
-  ? globalThis.WebSocket
-  : (WebSocket as unknown as typeof globalThis.WebSocket);
+// Workers use their native WebSocket. The Node-only implementation is imported
+// lazily when a Pool/Client query is actually needed, keeping `ws` out of Worker bundles.
+if (isCloudflareWorker) neonConfig.webSocketConstructor = globalThis.WebSocket;
+
+let nodeWebSocketPromise: Promise<void> | undefined;
+async function ensureNodeWebSocket() {
+  if (isCloudflareWorker) return;
+  nodeWebSocketPromise ??= import("ws").then(({ default: WebSocket }) => {
+    neonConfig.webSocketConstructor = WebSocket as unknown as typeof globalThis.WebSocket;
+  });
+  await nodeWebSocketPromise;
+}
 
 function getConnectionString(value: string | undefined, name: string) {
   if (!value) throw new Error(`${name} is not configured`);
@@ -49,6 +56,7 @@ class NodeDatabase implements Db {
   constructor(private readonly pool: Pool) {}
 
   async query<Row extends QueryResultRow = any>(text: string, values?: QueryValues) {
+    await ensureNodeWebSocket();
     if (isTransactionStart(text)) {
       if (this.transactionClient) throw new Error("A transaction is already active on this database handle");
       this.transactionClient = await this.pool.connect();
@@ -77,6 +85,7 @@ class NodeDatabase implements Db {
   }
 
   async connect(): Promise<DbClient> {
+    await ensureNodeWebSocket();
     const client = await this.pool.connect();
     return {
       query: (text, values) => client.query(text, values),
@@ -95,8 +104,13 @@ class NodeDatabase implements Db {
 
 class WorkerDatabase implements Db {
   private transactionClient: Client | null = null;
+  private httpQuery: ReturnType<typeof neon<false, true>> | undefined;
 
   constructor(private readonly connectionString: string) {}
+
+  private getHttpQuery() {
+    return this.httpQuery ??= neon(this.connectionString, { fullResults: true });
+  }
 
   private async openClient() {
     const client = new Client({ connectionString: this.connectionString });
@@ -130,12 +144,14 @@ class WorkerDatabase implements Db {
       }
     }
 
-    const client = await this.openClient();
-    try {
-      return await client.query<Row>(text, values);
-    } finally {
-      await client.end();
-    }
+    const result = await this.getHttpQuery().query(text, values);
+    return {
+      command: result.command,
+      fields: result.fields,
+      rowCount: result.rowCount,
+      oid: 0,
+      rows: result.rows as Row[],
+    } as QueryResult<Row>;
   }
 
   async connect(): Promise<DbClient> {

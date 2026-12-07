@@ -5,7 +5,8 @@ const driver = vi.hoisted(() => {
     pools: Array<{ config: unknown; query: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn> }>;
     poolClients: Array<{ query: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn> }>;
     clients: Array<{ config: unknown; query: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn> }>;
-  } = { pools: [], poolClients: [], clients: [] };
+    httpQueries: Array<{ connectionString: string; options: unknown; query: ReturnType<typeof vi.fn> }>;
+  } = { pools: [], poolClients: [], clients: [], httpQueries: [] };
 
   class Pool {
     query = vi.fn(async () => ({ rows: [], rowCount: 0 }));
@@ -34,15 +35,32 @@ const driver = vi.hoisted(() => {
     }
   }
 
-  return { state, Pool, Client };
+  const neonConfig = { webSocketConstructor: undefined as unknown };
+  class WebSocketMock {}
+  const neon = vi.fn((connectionString: string, options: unknown) => {
+    const httpClient = {
+      query: vi.fn(async () => ({
+        command: "SELECT",
+        fields: [],
+        rowCount: 1,
+        rows: [{ id: 42 }],
+        rowAsArray: false,
+      })),
+    };
+    state.httpQueries.push({ connectionString, options, query: httpClient.query });
+    return httpClient;
+  });
+
+  return { state, Pool, Client, neonConfig, neon, WebSocketMock };
 });
 
 vi.mock("@neondatabase/serverless", () => ({
   Pool: driver.Pool,
   Client: driver.Client,
-  neonConfig: {},
+  neon: driver.neon,
+  neonConfig: driver.neonConfig,
 }));
-vi.mock("ws", () => ({ default: class WebSocketMock {} }));
+vi.mock("ws", () => ({ default: driver.WebSocketMock }));
 
 describe("Neon database compatibility layer", () => {
   beforeEach(() => {
@@ -50,6 +68,9 @@ describe("Neon database compatibility layer", () => {
     driver.state.pools.length = 0;
     driver.state.poolClients.length = 0;
     driver.state.clients.length = 0;
+    driver.state.httpQueries.length = 0;
+    driver.neon.mockClear();
+    driver.neonConfig.webSocketConstructor = undefined;
     process.env.DATABASE_URL = "postgresql://pooled.example/db";
     process.env.DATABASE_URL_UNPOOLED = "postgresql://direct.example/db";
     delete (globalThis as typeof globalThis & { WebSocketPair?: unknown }).WebSocketPair;
@@ -77,6 +98,7 @@ describe("Neon database compatibility layer", () => {
     ]);
     expect(driver.state.poolClients[0].release).toHaveBeenCalledOnce();
     expect(driver.state.pools[0].query).not.toHaveBeenCalled();
+    expect(driver.neonConfig.webSocketConstructor).toBe(driver.WebSocketMock);
   });
 
   it("uses one-shot Worker clients and keeps explicit transaction sessions until release", async () => {
@@ -84,7 +106,18 @@ describe("Neon database compatibility layer", () => {
     const { getDb } = await import("./index");
     const db = getDb();
 
-    await db.query("SELECT 1");
+    const result = await db.query<{ id: number }>("SELECT id FROM public.items WHERE id = $1", [42]);
+    expect(result).toMatchObject({ rows: [{ id: 42 }], rowCount: 1, command: "SELECT", oid: 0 });
+    expect(driver.state.httpQueries).toHaveLength(1);
+    expect(driver.state.httpQueries[0].connectionString).toBe(process.env.DATABASE_URL);
+    expect(driver.state.httpQueries[0].options).toEqual({ fullResults: true });
+    expect(driver.state.httpQueries[0].query).toHaveBeenCalledWith(
+      "SELECT id FROM public.items WHERE id = $1",
+      [42],
+    );
+    await db.query("BEGIN");
+    await db.query("UPDATE public.items SET is_visible = false");
+    await db.query("ROLLBACK");
     const client = await db.connect();
     await client.query("BEGIN");
     await client.query("UPDATE public.items SET is_visible = false");
@@ -93,6 +126,12 @@ describe("Neon database compatibility layer", () => {
 
     expect(driver.state.pools).toHaveLength(0);
     expect(driver.state.clients).toHaveLength(2);
+    expect(driver.state.httpQueries).toHaveLength(1);
+    expect(driver.state.clients[0].query.mock.calls.map(([sql]) => sql)).toEqual([
+      "BEGIN",
+      "UPDATE public.items SET is_visible = false",
+      "ROLLBACK",
+    ]);
     expect(driver.state.clients[0].end).toHaveBeenCalledOnce();
     expect(driver.state.clients[1].query.mock.calls.map(([sql]) => sql)).toEqual([
       "BEGIN",
