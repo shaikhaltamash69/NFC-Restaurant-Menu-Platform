@@ -1,0 +1,48 @@
+name: Cloudflare build
+
+on:
+  push:
+    branches:
+      - chore/cloudflare-workers
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://ci:placeholder@db.example.invalid/app?sslmode=require
+      DATABASE_URL_UNPOOLED: postgresql://ci:placeholder@db.example.invalid/app?sslmode=require
+      NEON_AUTH_BASE_URL: https://auth.example.invalid
+      NEON_AUTH_JWKS_URL: https://auth.example.invalid/.well-known/jwks.json
+      NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-cookie-secret-not-for-use
+      AWS_ENDPOINT_URL_S3: https://storage.example.invalid
+      AWS_REGION: us-east-1
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      REQUIRE_VERIFIED_EMAIL: "false"
+      ANALYTICS_SALT: ci-only-placeholder-salt
+      GEMINI_MODEL: gemini-2.5-flash
+      GEMINI_FALLBACK_MODEL: gemini-2.5-flash-lite
+      NEXTJS_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build:cf
+      - name: Wrangler dry run and size report
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$(mktemp)"
+          npx wrangler deploy --dry-run --outdir .wrangler-dry 2>&1 | tee "$log_file"
+          {
+            echo "## Cloudflare Worker upload size"
+            grep -Ei 'Total Upload|gzip' "$log_file" || echo "Wrangler did not print a recognized upload/gzip size line. See the log above."
+            echo
+            echo "## 15 largest files in .open-next"
+            find .open-next -type f -printf '%s\t%p\n' | sort -nr | sed -n '1,15p' | awk -F '\t' '{ printf "- %s bytes: `%s`\n", $1, $2 }'
+          } >> "$GITHUB_STEP_SUMMARY"
