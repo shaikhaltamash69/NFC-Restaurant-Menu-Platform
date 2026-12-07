@@ -36,7 +36,6 @@
     "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
     "NEON_BRANCH": "",
     "NEON_BRANCH_ID": "",
-    "AWS_ENDPOINT_URL_S3": "",
     "AWS_REGION": "us-east-1"
   }
 }

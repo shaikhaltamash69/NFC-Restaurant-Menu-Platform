@@ -16,7 +16,7 @@ OpenNext warns that it is not fully compatible with Windows and recommends WSL. 
 - Open the repository in Codespaces. The `.devcontainer` uses Node 22 and runs `npm ci` after creation. Run `npm run build:cf` there.
 - For local Linux builds, use WSL2 and clone/build inside the Linux filesystem, not under `/mnt/c`.
 
-The workflow uses harmless placeholder environment values and does not need secrets. At build time it sets `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `NEXT_PUBLIC_APP_URL`, `REQUIRE_VERIFIED_EMAIL`, `ANALYTICS_SALT`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, and `NEXTJS_ENV`. Database access during prerender is wrapped in error handling and should degrade to demo/empty menu data when the placeholder DB is unreachable.
+The **Cloudflare build** workflow uses harmless placeholder environment values and does not need secrets. Its latest successful Linux run is commit `2dc5834` (run [#12](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/runs/47813294853)); Wrangler measured **2,315.31 KiB gzip**, and the Node-only `ws` marker was absent from the Worker bundle. The build receives `NEXT_PUBLIC_APP_URL=https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev` at build time. Database access during prerender is wrapped in error handling and degrades to demo/empty menu data when the placeholder DB is unreachable.
 
 ## Adapter and caching
 
@@ -29,25 +29,30 @@ The workflow uses harmless placeholder environment values and does not need secr
   npx wrangler d1 create nfc-restaurant-menu-cache
   ```
 
-- `npm run build:cf` builds the Worker. `npm run preview:cf` builds and runs the local Wrangler preview. `npm run deploy:cf` deploys with the current config; only deploy after confirming Wrangler will use the `workers.dev` hostname.
+- `npm run build:cf` builds the Worker. `npm run preview:cf` builds and runs the local Wrangler preview. `npm run deploy:cf` deploys with the current config; only deploy after confirming Wrangler will use the `workers.dev` hostname. GitHub's **Cloudflare deploy** workflow is manual (`workflow_dispatch`) and restricted to the configured workers.dev URL.
 - `.dev.vars.example` lists all variables in `.env.example`; copy it to `.dev.vars` for local Wrangler use. `.dev.vars` and variants are gitignored. Set remote secrets with `npx wrangler secret put NAME`; Wrangler prompts for values. Never put secret values in `wrangler.jsonc` or Git.
 
-Non-secret runtime variables in Wrangler `vars`: `NEXT_PUBLIC_APP_URL`, `REQUIRE_VERIFIED_EMAIL`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `NEON_BRANCH`, `NEON_BRANCH_ID`, `AWS_ENDPOINT_URL_S3`, and `AWS_REGION`. Add `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL` as vars for Neon Auth. Set `NEXTJS_ENV=production` on the remote Worker.
+Before running the deploy workflow, add these GitHub Actions repository secrets:
 
-Use `wrangler secret put` for `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, provider API keys (`GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), `REVALIDATE_SECRET`, and `ANALYTICS_SALT`.
+- Required for deploy: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (`20cb4ea21873f1c0d6c7b99fabe70e7c`). The token needs Workers Scripts Edit, Workers KV Storage Edit, and D1 Edit.
+- App runtime secrets: `DATABASE_URL` (pooled Neon URL), `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `REVALIDATE_SECRET`, and `ANALYTICS_SALT`. Use the same Neon database that contains migrations 005, 006, and 007. Do not paste values in chat or commit them.
+
+The deploy workflow builds on Ubuntu with Node 22, ensures the adapter's D1 `revalidations` table exists using an idempotent remote `CREATE TABLE IF NOT EXISTS`, deploys the Worker, then passes only non-empty app secrets from GitHub to `wrangler secret bulk` through stdin. Its summary lists configured and skipped secret **names**, never values. The upload script treats model names, `NEXT_PUBLIC_APP_URL`, `NEXTJS_ENV`, `REQUIRE_VERIFIED_EMAIL`, `NEON_BRANCH`, `NEON_BRANCH_ID`, and `AWS_REGION` as plain Wrangler variables. `NEXT_PUBLIC_APP_URL` is set to the workers.dev URL both at build time and in `wrangler.jsonc`; `NEXTJS_ENV=production`. The `AWS_ENDPOINT_URL_S3` blank var was removed because that name is reserved for the runtime secret.
+
+After deployment, automated checks cover `/api/health` (200), `/r/bombay-spice-house` (200), `/login` (200), logged-out redirects on `/admin` and `/dev`, and `/api/track` (204). The workflow also samples requests through `wrangler tail` and reports CPU percentiles when the token returns CPU-bearing events; if it does not, use Workers Observability for per-route CPU. Login, invite signup, profile provisioning/pending behavior, admin access and edit-to-menu cache invalidation, image upload, menu extraction, theme toggle, and category scrolling require a browser and real user interaction. Neon Auth must trust the workers.dev origin.
 
 ## Completed and remaining verification
 
-- The database driver is `@neondatabase/serverless`, with pooled `DATABASE_URL`, Node-compatible Pool behavior, and per-query/per-transaction WebSocket clients on Workers. `BEGIN`/`COMMIT`/`ROLLBACK` remain on the same client. The app uses `aws4fetch` for Neon S3-compatible uploads, deletes, presigned URLs, and downloads in `restaurant-assets` and `menu-uploads`. The AWS SDK trio and `pdf-parse` are removed. PDFs are sent to Gemini as inline data.
-- Node 22 typecheck, all 76 tests, ordinary Next build, OpenNext build, and Wrangler dry run passed in Linux CI for `0dcb743`; the compressed Worker upload was 2,381.67 KiB. The Windows OpenNext build still encounters the documented `EPERM` symlink restriction and is not being worked around on this host.
+- The database driver is `@neondatabase/serverless`: Worker single queries use Neon's parameterized HTTP driver; interactive transactions and `connect()` use WebSocket clients. `BEGIN`/`COMMIT`/`ROLLBACK` stay on the same client. The app uses `aws4fetch` for Neon S3-compatible uploads, deletes, presigned URLs, and downloads in `restaurant-assets` and `menu-uploads`. The AWS SDK trio and `pdf-parse` are removed. PDFs are sent to Gemini as inline data.
+- Node 22 typecheck, all 76 tests, OpenNext build, and Wrangler dry run passed in Linux CI for `2dc5834`; compressed Worker upload was 2,315.31 KiB. The Windows OpenNext build still encounters the documented `EPERM` symlink restriction and is not being worked around on this host.
 - The menu upload path was exercised through the local Next.js runtime with a 4 MiB JPEG: PUT returned 200, GET returned all 4,194,304 bytes, and cleanup returned 204. Signed storage requests pass the URL and byte buffer directly to Next's patched fetch to avoid a 501 response.
 - `/api/health` returned 200 and `/r/bombay-spice-house` returned real menu data on the local production server. A warmed menu kept the old Butter Chicken price after a temporary database edit, then showed the new price 372 ms after calling `/api/revalidate`; the original price was restored and revalidated. This verifies cached data and Route Handler tag invalidation. An authenticated admin edit through Server Action `updateTag` remains **PENDING**.
 
-Remaining work before a workers.dev preview:
+Remaining work after manually running the workers.dev deploy workflow:
 
-1. Build and publish only to the `workers.dev` preview from Linux. Before publishing, set both the build-time and runtime `NEXT_PUBLIC_APP_URL` to the assigned workers.dev URL; do not use localhost, the Vercel URL, or a custom domain.
-2. Verify `proxy.ts`/Neon Auth on Workers: session check, `/login` redirect, profile provisioning, sign-up gate, pending flow, invite signup, `/dev`, and `/admin` access.
-3. Measure compressed Worker size (top contributors), cold start, and p50/p99 CPU for `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login. Verify the menu, admin edit propagation, invite signup, image upload, theme toggle, category scroll, tracking 204, login/logout, and `/request-access`.
+1. Complete the login and invite signup, profile provisioning/pending flow, `/dev` and `/admin` access checks in a browser. Check Neon Auth trusted origin settings if auth rejects the workers.dev URL.
+2. Verify admin edit propagation to `/r/<slug>`, image upload and menu extraction. Theme toggle and category scroll need visual browser checks.
+3. Measure cold start and p50/p99 CPU for `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login. The automated tail sample covers the route subset available while logged out.
 4. Report GO only if compressed size is under about 2.8 MB and p99 CPU stays under about 10 ms for the public menu and admin pages. Otherwise report exact measurements and what Workers Paid would address. Keep Vercel deployable; any later DNS plan changes only the app record and rolls back by pointing it back.
 
 Do not create paid resources or configure a production domain during this port.
