@@ -7,8 +7,6 @@ import { getDb } from "@/lib/db";
 import { redirect } from "next/navigation";
 import type { MenuItem, MenuUpload, Restaurant } from "@/types/database";
 
-export const instant = false;
-
 async function StudioLoader({
   params,
 }: {

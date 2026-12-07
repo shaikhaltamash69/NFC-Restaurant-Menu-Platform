@@ -4,8 +4,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireDeveloperContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 
-export const instant = false;
-
 async function DevLayoutGate({ children }: { children: React.ReactNode }) {
   const auth = await requireDeveloperContext();
   const count = await getDb().query(`SELECT count(*)::int AS count FROM public.access_requests WHERE status = 'new'`);

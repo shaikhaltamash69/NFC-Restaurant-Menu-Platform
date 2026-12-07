@@ -6,8 +6,6 @@ import { SITE_CONFIG } from "@/lib/site-config";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
 
-export const instant = false;
-
 export default async function PendingPage({ searchParams }: { searchParams: Promise<{ verify?: string }> }) {
   const { verify } = await searchParams;
   const { data: session } = await auth.getSession();

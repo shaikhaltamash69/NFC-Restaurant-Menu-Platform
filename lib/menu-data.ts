@@ -1,4 +1,4 @@
-import { cacheLife, cacheTag } from "next/cache";
+import { unstable_cache } from "next/cache";
 import { getDb } from "@/lib/db";
 import { safeErrorCode } from "@/lib/safe-error";
 import { retryTransientRead } from "@/lib/read-retry";
@@ -28,10 +28,6 @@ function readQuery(db: ReturnType<typeof getDb>, text: string, values: unknown[]
 export async function getPublicMenuBySlug(
   slug: string
 ): Promise<MenuLookupResult> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag(`menu-slug-${slug}`);
-
   try {
     const db = getDb();
 
@@ -75,8 +71,7 @@ export async function getPublicMenuBySlug(
     }
 
     const restaurant = restaurantResult.rows[0];
-    cacheTag(`menu-${restaurant.id}`);
-
+    const getCachedMenu = unstable_cache(async () => {
     // Fetch categories
     const categoriesResult = await readQuery(db,
       `SELECT * FROM public.categories 
@@ -162,7 +157,6 @@ export async function getPublicMenuBySlug(
     const specials = specialsResult.rows;
 
     return {
-      kind: "ok",
       data: {
         restaurant,
         categories,
@@ -171,6 +165,12 @@ export async function getPublicMenuBySlug(
         specials,
       },
     };
+    }, ["public-menu", slug, String(restaurant.id)], {
+      revalidate: 3600,
+      tags: [`menu-slug-${slug}`, `menu-${restaurant.id}`],
+    });
+
+    return { kind: "ok", ...(await getCachedMenu()) };
   } catch (error) {
     console.error("[menu] read_failed", safeErrorCode(error));
     // Fall back to demo data for demo slug
