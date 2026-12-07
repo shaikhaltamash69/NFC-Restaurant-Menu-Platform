@@ -33,6 +33,13 @@ export async function generateMetadata(props: {
     `Browse the live digital menu, prices, and offers for ${restaurant.name}${
       restaurant.city ? ` in ${restaurant.city}` : ""
     }.`;
+  const imageUrl = restaurant.cover_url || restaurant.logo_url || "/og-image.png";
+  const isDefaultImage = !restaurant.cover_url && !restaurant.logo_url;
+  const shareImage = {
+    url: imageUrl,
+    alt: `${restaurant.name} digital menu`,
+    ...(isDefaultImage ? { width: 1200, height: 630 } : {}),
+  };
 
   return {
     title,
@@ -41,11 +48,13 @@ export async function generateMetadata(props: {
       title,
       description,
       type: "website",
-      images: restaurant.cover_url
-        ? [restaurant.cover_url]
-        : restaurant.logo_url
-        ? [restaurant.logo_url]
-        : [],
+      images: [shareImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [shareImage],
     },
   };
 }
