@@ -1,6 +1,20 @@
 import { AwsClient, AwsV4Signer } from "aws4fetch";
 
 type StorageBucket = "restaurant-assets" | "menu-uploads";
+const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+async function sha256Hex(bytes: Uint8Array) {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
 
 function getStorageConfig() {
   const endpoint = process.env.AWS_ENDPOINT_URL_S3;
@@ -29,7 +43,7 @@ async function requestObject(
   bucket: StorageBucket,
   key: string,
   method: "PUT" | "GET" | "DELETE",
-  options: { body?: BodyInit; contentType?: string } = {}
+  options: { body?: ArrayBuffer; contentType?: string } = {}
 ) {
   const config = getStorageConfig();
   const client = new AwsClient({
@@ -37,10 +51,17 @@ async function requestObject(
     secretAccessKey: config.secretAccessKey,
     region: config.region,
     service: "s3",
+    retries: 1,
   });
+  const headers: Record<string, string> = {
+    "x-amz-content-sha256": options.body
+      ? await sha256Hex(new Uint8Array(options.body))
+      : EMPTY_SHA256,
+  };
+  if (options.contentType) headers["content-type"] = options.contentType;
   const response = await client.fetch(objectUrl(bucket, key), {
     method,
-    headers: options.contentType ? { "content-type": options.contentType } : undefined,
+    headers,
     body: options.body,
   });
   if (!response.ok) {
@@ -78,8 +99,10 @@ export async function uploadRestaurantImage(
   file: Buffer | Blob,
   contentType = "image/jpeg"
 ) {
-  const body = file instanceof Blob ? file : new Uint8Array(file);
-  await requestObject("restaurant-assets", key, "PUT", { body, contentType });
+  const body = file instanceof Blob
+    ? new Uint8Array(await file.arrayBuffer())
+    : new Uint8Array(file);
+  await requestObject("restaurant-assets", key, "PUT", { body: toArrayBuffer(body), contentType });
   return `${objectUrl("restaurant-assets", key)}`;
 }
 
@@ -89,13 +112,20 @@ export async function uploadMenuFile(
   file: Buffer | Blob,
   contentType: string
 ) {
-  const body = file instanceof Blob ? file : new Uint8Array(file);
-  await requestObject("menu-uploads", key, "PUT", { body, contentType });
+  const body = file instanceof Blob
+    ? new Uint8Array(await file.arrayBuffer())
+    : new Uint8Array(file);
+  await requestObject("menu-uploads", key, "PUT", { body: toArrayBuffer(body), contentType });
   return getMenuFileUrl(key, 3600);
 }
 
 export async function deleteRestaurantImage(key: string) {
   await requestObject("restaurant-assets", key, "DELETE");
+}
+
+/** Remove a private menu object after extraction or when cleaning up a failed upload. */
+export async function deleteMenuFile(key: string) {
+  await requestObject("menu-uploads", key, "DELETE");
 }
 
 /** Download a private menu file from Neon Object Storage. */
