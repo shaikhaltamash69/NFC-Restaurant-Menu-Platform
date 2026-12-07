@@ -98,10 +98,6 @@ html {
   scroll-behavior: auto;
   scroll-padding-top: 8.5rem;
   
-  /* GPU acceleration for smooth scrolling */
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
-  
   /* Smooth theme transitions (disabled on first load via JS) */
   transition: background-color 200ms ease, color 200ms ease;
 }
@@ -144,11 +140,6 @@ body {
   /* Performance optimizations for smooth scrolling */
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: none;
-  
-  /* GPU acceleration */
-  will-change: scroll-position;
-  -webkit-transform: translateZ(0);
-  transform: translateZ(0);
 }
 
 /* Native <dialog> scroll containment (modern web guidance) */
