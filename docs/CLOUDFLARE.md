@@ -39,12 +39,13 @@ Use `wrangler secret put` for `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUT
 ## Completed and remaining verification
 
 - The database driver is `@neondatabase/serverless`, with pooled `DATABASE_URL`, Node-compatible Pool behavior, and per-query/per-transaction WebSocket clients on Workers. `BEGIN`/`COMMIT`/`ROLLBACK` remain on the same client. The app uses `aws4fetch` for Neon S3-compatible uploads, deletes, presigned URLs, and downloads in `restaurant-assets` and `menu-uploads`. The AWS SDK trio and `pdf-parse` are removed. PDFs are sent to Gemini as inline data.
-- Node 22 typecheck and all 73 tests passed. The ordinary Next build passed. The Windows OpenNext build failure above remains to be verified by Linux CI.
+- Node 22 typecheck, all 76 tests, ordinary Next build, OpenNext build, and Wrangler dry run passed in Linux CI for `0dcb743`; the compressed Worker upload was 2,381.67 KiB. The Windows OpenNext build still encounters the documented `EPERM` symlink restriction and is not being worked around on this host.
+- The menu upload path was exercised through the local Next.js runtime with a 4 MiB JPEG: PUT returned 200, GET returned all 4,194,304 bytes, and cleanup returned 204. Signed storage requests pass the URL and byte buffer directly to Next's patched fetch to avoid a 501 response.
 - `/api/health` returned 200 and `/r/bombay-spice-house` returned real menu data on the local production server. A warmed menu kept the old Butter Chicken price after a temporary database edit, then showed the new price 372 ms after calling `/api/revalidate`; the original price was restored and revalidated. This verifies cached data and Route Handler tag invalidation. An authenticated admin edit through Server Action `updateTag` remains **PENDING**.
 
-Remaining work after the Linux workflow passes:
+Remaining work before a workers.dev preview:
 
-1. Create free KV and D1 resources, replace the placeholder IDs, and publish only to the `workers.dev` preview.
+1. Authenticate Wrangler with `npx wrangler login`, create free KV and D1 resources, replace the placeholder IDs, and publish only to the `workers.dev` preview. Do not add a custom domain.
 2. Verify `proxy.ts`/Neon Auth on Workers: session check, `/login` redirect, profile provisioning, sign-up gate, pending flow, invite signup, `/dev`, and `/admin` access.
 3. Measure compressed Worker size (top contributors), cold start, and p50/p99 CPU for `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login. Verify the menu, admin edit propagation, invite signup, image upload, theme toggle, category scroll, tracking 204, login/logout, and `/request-access`.
 4. Report GO only if compressed size is under about 2.8 MB and p99 CPU stays under about 10 ms for the public menu and admin pages. Otherwise report exact measurements and what Workers Paid would address. Keep Vercel deployable; any later DNS plan changes only the app record and rolls back by pointing it back.
