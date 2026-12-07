@@ -55,7 +55,13 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy-preview:
-    if: github.event_name == 'workflow_dispatch'
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/chore/cloudflare-workers' &&
+      contains(github.event.head_commit.message, '[deploy]')
     needs: build
+    concurrency:
+      group: cloudflare-deploy
+      cancel-in-progress: false
     uses: ./.github/workflows/cloudflare-deploy.yml
     secrets: inherit
