@@ -22,7 +22,7 @@ The workflow uses harmless placeholder environment values and does not need secr
 
 - `cacheComponents` is off because the adapter does not fully support it. Public menu reads use `unstable_cache` for one hour and keep the `menu-slug-<slug>` and `menu-<restaurantId>` tags. Server Actions use Next 16 `updateTag`; Route Handlers use `revalidateTag(tag, { expire: 0 })`.
 - `open-next.config.ts` selects KV incremental cache, D1 tag cache, and the adapter's in-memory revalidation queue. KV is eventually consistent; the memory queue only deduplicates per isolate and is not durable background processing. This avoids R2 and Durable Objects.
-- `wrangler.jsonc` sets `nodejs_compat`, `workers_dev: true`, and the `WORKER_SELF_REFERENCE` binding. It has no custom domain or routes. KV and D1 IDs are zeroed placeholders; create free resources and replace them before remote preview:
+- `wrangler.jsonc` sets `nodejs_compat`, `workers_dev: true`, and the `WORKER_SELF_REFERENCE` binding. It has no custom domain or routes. The free KV namespace `NEXT_INC_CACHE_KV` and D1 database `nfc-restaurant-menu-cache` have been created in the authenticated account and their IDs are configured. Do not rerun the create commands for this account. For a different account, create free resources with:
 
   ```powershell
   npx wrangler kv namespace create NEXT_INC_CACHE_KV
@@ -45,7 +45,7 @@ Use `wrangler secret put` for `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUT
 
 Remaining work before a workers.dev preview:
 
-1. Authenticate Wrangler with `npx wrangler login`, create free KV and D1 resources, replace the placeholder IDs, and publish only to the `workers.dev` preview. Do not add a custom domain.
+1. Build and publish only to the `workers.dev` preview from Linux. Before publishing, set both the build-time and runtime `NEXT_PUBLIC_APP_URL` to the assigned workers.dev URL; do not use localhost, the Vercel URL, or a custom domain.
 2. Verify `proxy.ts`/Neon Auth on Workers: session check, `/login` redirect, profile provisioning, sign-up gate, pending flow, invite signup, `/dev`, and `/admin` access.
 3. Measure compressed Worker size (top contributors), cold start, and p50/p99 CPU for `/`, cold/warm `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, `/api/track`, `/api/health`, and login. Verify the menu, admin edit propagation, invite signup, image upload, theme toggle, category scroll, tracking 204, login/logout, and `/request-access`.
 4. Report GO only if compressed size is under about 2.8 MB and p99 CPU stays under about 10 ms for the public menu and admin pages. Otherwise report exact measurements and what Workers Paid would address. Keep Vercel deployable; any later DNS plan changes only the app record and rolls back by pointing it back.

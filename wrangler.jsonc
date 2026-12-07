@@ -18,14 +18,14 @@
   "kv_namespaces": [
     {
       "binding": "NEXT_INC_CACHE_KV",
-      "id": "00000000000000000000000000000000"
+      "id": "4d5921e40a824bdbba52f34679cec325"
     }
   ],
   "d1_databases": [
     {
       "binding": "NEXT_TAG_CACHE_D1",
       "database_name": "nfc-restaurant-menu-cache",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "f5b29962-c53b-4e00-956a-bc573343b46f"
     }
   ],
   "vars": {
