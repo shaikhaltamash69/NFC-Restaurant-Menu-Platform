@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { Pool } from "pg";
+import { getDirectDb } from "../lib/db";
 import { config } from "dotenv";
 
 // Load environment variables
@@ -11,9 +11,7 @@ async function runMigration() {
     throw new Error("DATABASE_URL_UNPOOLED not found in environment");
   }
 
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL_UNPOOLED,
-  });
+  const db = getDirectDb();
 
   try {
     console.log("🔄 Running migrations...");
@@ -28,7 +26,7 @@ async function runMigration() {
     for (const migration of migrations) {
       console.log(`\n📄 Running ${migration}...`);
       const sql = readFileSync(join("migrations", migration), "utf-8");
-      await pool.query(sql);
+      await db.query(sql);
       console.log(`✅ ${migration} completed`);
     }
 
@@ -37,7 +35,7 @@ async function runMigration() {
     console.error("❌ Migration failed:", error);
     process.exit(1);
   } finally {
-    await pool.end();
+    await db.end();
   }
 }
 

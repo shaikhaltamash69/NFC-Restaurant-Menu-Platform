@@ -1,43 +1,185 @@
-import { Pool } from "pg";
+import {
+  Client,
+  neonConfig,
+  Pool,
+  type PoolClient,
+  type QueryResult,
+  type QueryResultRow,
+} from "@neondatabase/serverless";
+import WebSocket from "ws";
 
-// Singleton pool for server-side database access
-let pool: Pool | null = null;
+type QueryValues = any[];
 
-export function getDb() {
-  if (!pool) {
-    if (!process.env.DATABASE_URL) {
-      throw new Error("DATABASE_URL is not configured");
-    }
-    
-    // Add sslmode=verify-full to suppress SSL mode warning
-    const connectionString = process.env.DATABASE_URL.includes('sslmode=')
-      ? process.env.DATABASE_URL
-      : `${process.env.DATABASE_URL}${process.env.DATABASE_URL.includes('?') ? '&' : '?'}sslmode=verify-full`;
-    
-    pool = new Pool({
-      connectionString,
-      max: 5,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
-    });
-  }
-  
-  return pool;
+export interface DbClient {
+  query<Row extends QueryResultRow = any>(text: string, values?: QueryValues): Promise<QueryResult<Row>>;
+  release(): Promise<void>;
 }
 
-// For migrations and admin tasks, use the unpooled connection
-export function getDirectDb() {
-  if (!process.env.DATABASE_URL_UNPOOLED) {
-    throw new Error("DATABASE_URL_UNPOOLED is not configured");
+export interface Db {
+  query<Row extends QueryResultRow = any>(text: string, values?: QueryValues): Promise<QueryResult<Row>>;
+  connect(): Promise<DbClient>;
+  end(): Promise<void>;
+}
+
+const cloudflareGlobals = globalThis as typeof globalThis & { WebSocketPair?: unknown };
+const isCloudflareWorker = typeof cloudflareGlobals.WebSocketPair !== "undefined";
+
+// Node gets the ws implementation for local development, tests, and next start.
+// Workers keep the platform WebSocket implementation and never load a module pool.
+neonConfig.webSocketConstructor = isCloudflareWorker
+  ? globalThis.WebSocket
+  : (WebSocket as unknown as typeof globalThis.WebSocket);
+
+function getConnectionString(value: string | undefined, name: string) {
+  if (!value) throw new Error(`${name} is not configured`);
+  return value;
+}
+
+function isTransactionStart(text: string) {
+  return /^\s*(BEGIN|START\s+TRANSACTION)\b/i.test(text);
+}
+
+function isTransactionEnd(text: string) {
+  return /^\s*(COMMIT|END|ROLLBACK)\b/i.test(text);
+}
+
+class NodeDatabase implements Db {
+  private transactionClient: PoolClient | null = null;
+
+  constructor(private readonly pool: Pool) {}
+
+  async query<Row extends QueryResultRow = any>(text: string, values?: QueryValues) {
+    if (isTransactionStart(text)) {
+      if (this.transactionClient) throw new Error("A transaction is already active on this database handle");
+      this.transactionClient = await this.pool.connect();
+      try {
+        return await this.transactionClient.query<Row>(text, values);
+      } catch (error) {
+        this.transactionClient.release();
+        this.transactionClient = null;
+        throw error;
+      }
+    }
+
+    if (this.transactionClient) {
+      const client = this.transactionClient;
+      try {
+        return await client.query<Row>(text, values);
+      } finally {
+        if (isTransactionEnd(text)) {
+          client.release();
+          this.transactionClient = null;
+        }
+      }
+    }
+
+    return this.pool.query<Row>(text, values);
   }
-  
-  // Add sslmode=verify-full to suppress SSL mode warning
-  const connectionString = process.env.DATABASE_URL_UNPOOLED.includes('sslmode=')
-    ? process.env.DATABASE_URL_UNPOOLED
-    : `${process.env.DATABASE_URL_UNPOOLED}${process.env.DATABASE_URL_UNPOOLED.includes('?') ? '&' : '?'}sslmode=verify-full`;
-  
+
+  async connect(): Promise<DbClient> {
+    const client = await this.pool.connect();
+    return {
+      query: (text, values) => client.query(text, values),
+      release: async () => client.release(),
+    };
+  }
+
+  async end() {
+    if (this.transactionClient) {
+      this.transactionClient.release();
+      this.transactionClient = null;
+    }
+    await this.pool.end();
+  }
+}
+
+class WorkerDatabase implements Db {
+  private transactionClient: Client | null = null;
+
+  constructor(private readonly connectionString: string) {}
+
+  private async openClient() {
+    const client = new Client({ connectionString: this.connectionString });
+    await client.connect();
+    return client;
+  }
+
+  async query<Row extends QueryResultRow = any>(text: string, values?: QueryValues) {
+    if (isTransactionStart(text)) {
+      if (this.transactionClient) throw new Error("A transaction is already active on this database handle");
+      const client = await this.openClient();
+      this.transactionClient = client;
+      try {
+        return await client.query<Row>(text, values);
+      } catch (error) {
+        this.transactionClient = null;
+        await client.end();
+        throw error;
+      }
+    }
+
+    if (this.transactionClient) {
+      const client = this.transactionClient;
+      try {
+        return await client.query<Row>(text, values);
+      } finally {
+        if (isTransactionEnd(text)) {
+          this.transactionClient = null;
+          await client.end();
+        }
+      }
+    }
+
+    const client = await this.openClient();
+    try {
+      return await client.query<Row>(text, values);
+    } finally {
+      await client.end();
+    }
+  }
+
+  async connect(): Promise<DbClient> {
+    const client = await this.openClient();
+    return {
+      query: (text, values) => client.query(text, values),
+      release: () => client.end(),
+    };
+  }
+
+  async end() {
+    if (this.transactionClient) {
+      const client = this.transactionClient;
+      this.transactionClient = null;
+      await client.end();
+    }
+  }
+}
+
+let nodePool: Pool | null = null;
+
+function createNodePool(connectionString: string) {
   return new Pool({
     connectionString,
-    max: 1,
+    max: 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
   });
+}
+
+function createDatabase(connectionString: string): Db {
+  if (isCloudflareWorker) return new WorkerDatabase(connectionString);
+  nodePool ??= createNodePool(connectionString);
+  return new NodeDatabase(nodePool);
+}
+
+export function getDb(): Db {
+  return createDatabase(getConnectionString(process.env.DATABASE_URL, "DATABASE_URL"));
+}
+
+// For migrations and admin tasks, use the unpooled connection.
+export function getDirectDb(): Db {
+  const connectionString = getConnectionString(process.env.DATABASE_URL_UNPOOLED, "DATABASE_URL_UNPOOLED");
+  return isCloudflareWorker
+    ? new WorkerDatabase(connectionString)
+    : new NodeDatabase(createNodePool(connectionString));
 }

@@ -104,7 +104,7 @@ export async function approveAccessRequestAction(raw: unknown) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 
@@ -157,7 +157,7 @@ export async function reopenAccessRequestAction(rawId: string) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 
@@ -185,7 +185,7 @@ export async function assignRestaurantToProfileAction(raw: unknown) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
   revalidatePath("/dev/access");
   return { ok: true as const };

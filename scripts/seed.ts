@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { join } from "path";
-import { Pool } from "pg";
+import { getDirectDb } from "../lib/db";
 import { config } from "dotenv";
 
 // Load environment variables
@@ -11,22 +11,20 @@ async function runSeed() {
     throw new Error("DATABASE_URL_UNPOOLED not found in environment");
   }
 
-  const pool = new Pool({
-    connectionString: process.env.DATABASE_URL_UNPOOLED,
-  });
+  const db = getDirectDb();
 
   try {
     console.log("🌱 Seeding database...");
 
     const sql = readFileSync(join("migrations", "003_seed_data_simple.sql"), "utf-8");
-    await pool.query(sql);
+    await db.query(sql);
     
     console.log("✅ Seed data completed successfully!");
   } catch (error) {
     console.error("❌ Seeding failed:", error);
     process.exit(1);
   } finally {
-    await pool.end();
+    await db.end();
   }
 }
 
