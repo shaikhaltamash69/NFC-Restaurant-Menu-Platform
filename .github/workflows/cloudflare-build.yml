@@ -53,3 +53,9 @@ jobs:
             echo "## 15 largest files in .open-next"
             find .open-next -type f -printf '%s\t%p\n' | sort -nr | sed -n '1,15p' | awk -F '\t' '{ printf "- %s bytes: `%s`\n", $1, $2 }'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-preview:
+    if: github.event_name == 'workflow_dispatch'
+    needs: build
+    uses: ./.github/workflows/cloudflare-deploy.yml
+    secrets: inherit
