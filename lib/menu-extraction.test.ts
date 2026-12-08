@@ -72,6 +72,7 @@ describe("menu extraction & CSV parser", () => {
   it("does not retry a missing Gemini model and caches its 404 for the isolate", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     vi.stubEnv("GEMINI_MODEL", "gemini-missing-cooldown-test");
+    vi.stubEnv("GEMINI_FALLBACK_MODELS", "");
     vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
     vi.stubEnv("GROQ_API_KEY", "test-groq-key");
     vi.stubEnv("AI_PROVIDER", "");
