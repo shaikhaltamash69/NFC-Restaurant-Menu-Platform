@@ -35,8 +35,8 @@
     "NEXT_PUBLIC_APP_URL": "https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev",
     "NEXTJS_ENV": "production",
     "REQUIRE_VERIFIED_EMAIL": "false",
-    "GEMINI_MODEL": "gemini-3.8-flash",
-    "GEMINI_FALLBACK_MODELS": "",
+    "GEMINI_MODEL": "gemini-3.5-flash",
+    "GEMINI_FALLBACK_MODELS": "gemini-3.1-flash-lite,gemini-3.8-flash",
     "NEON_BRANCH": "",
     "NEON_BRANCH_ID": "",
     "AWS_REGION": "ap-southeast-1"

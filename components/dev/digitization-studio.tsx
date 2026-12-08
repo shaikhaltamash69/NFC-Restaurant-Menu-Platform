@@ -67,6 +67,8 @@ export function DigitizationStudio({
   const [extracting, setExtracting] = React.useState(false);
   const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
   const extractionController = React.useRef<AbortController | null>(null);
+  const [benchmarkingUploadId, setBenchmarkingUploadId] = React.useState<string | null>(null);
+  const [benchmarkResult, setBenchmarkResult] = React.useState<{ uploadId: string; text: string } | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
@@ -85,6 +87,28 @@ export function DigitizationStudio({
     const timer = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
   }, [extracting]);
+
+  async function benchmarkUpload(uploadId: string) {
+    setBenchmarkingUploadId(uploadId);
+    setBenchmarkResult(null);
+    try {
+      const response = await fetch("/api/dev/benchmark-upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ restaurantId: restaurant.id, uploadId }),
+      });
+      const result = await response.json() as { error?: string; benchmarks?: unknown[]; remainingThisHour?: number };
+      if (!response.ok) throw new Error(result.error || "Benchmark failed");
+      setBenchmarkResult({
+        uploadId,
+        text: JSON.stringify({ benchmarks: result.benchmarks, remainingThisHour: result.remainingThisHour }, null, 2),
+      });
+    } catch (err) {
+      setBenchmarkResult({ uploadId, text: err instanceof Error ? err.message : "Benchmark request failed" });
+    } finally {
+      setBenchmarkingUploadId(null);
+    }
+  }
 
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
@@ -622,10 +646,8 @@ export function DigitizationStudio({
               </CardHeader>
               <CardContent className="text-xs space-y-2">
                 {recentUploads.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2"
-                  >
+                  <div key={u.id} className="space-y-2 border-b border-zinc-100 pb-2 dark:border-zinc-800">
+                    <div className="flex items-center justify-between">
                     <div className="min-w-0 flex-1">
                       <span className="block truncate">{u.file_url}</span>
                       {u.provider && <span className="text-[11px] text-zinc-500">Provider: {u.provider}</span>}
@@ -635,6 +657,16 @@ export function DigitizationStudio({
                       <Badge variant={u.status === "failed" ? "destructive" : "default"}>
                         {u.status}
                       </Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => benchmarkUpload(u.id)}
+                        disabled={Boolean(benchmarkingUploadId) || extracting}
+                      >
+                        {benchmarkingUploadId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {benchmarkingUploadId === u.id ? "Benchmarking…" : "Benchmark models"}
+                      </Button>
                       {u.status === "failed" && (
                         <Button
                           size="sm"
@@ -702,6 +734,12 @@ export function DigitizationStudio({
                         </Button>
                       )}
                     </div>
+                  </div>
+                  {benchmarkResult?.uploadId === u.id && (
+                    <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-md border border-zinc-200 p-2 text-[11px] dark:border-zinc-800">
+                      {benchmarkResult.text}
+                    </pre>
+                  )}
                   </div>
                 ))}
               </CardContent>

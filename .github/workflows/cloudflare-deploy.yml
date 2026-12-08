@@ -24,8 +24,8 @@ jobs:
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-      GEMINI_MODEL: gemini-3.8-flash
-      GEMINI_FALLBACK_MODELS: ""
+      GEMINI_MODEL: gemini-3.5-flash
+      GEMINI_FALLBACK_MODELS: gemini-3.1-flash-lite,gemini-3.8-flash
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}

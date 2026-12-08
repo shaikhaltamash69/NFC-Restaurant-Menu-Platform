@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("server-only", () => ({}));
 vi.mock("../../../../lib/auth-context", () => ({
   requireDevContext: vi.fn().mockResolvedValue({ role: "developer" }),
 }));
@@ -23,6 +24,7 @@ describe("/api/dev/ai-check", () => {
         { name: "models/gemini-text-only", supportedGenerationMethods: ["countTokens"] },
       ] }))
       .mockResolvedValueOnce(Response.json({ private: "do-not-return" }))
+      .mockResolvedValueOnce(Response.json({ private: "do-not-return" }))
       .mockResolvedValueOnce(Response.json({ data: [{ id: "qwen/qwen3.8-27b" }] }))
       .mockResolvedValueOnce(Response.json({ private: "do-not-return" }))
       .mockResolvedValueOnce(Response.json({ private: "do-not-return" }));
@@ -37,6 +39,9 @@ describe("/api/dev/ai-check", () => {
     expect(result.gemini.configured[0]).toMatchObject({ model: "gemini-3.8-flash", available: true });
     expect(result.gemini.tests[0]).toMatchObject({ model: "gemini-3.8-flash", status: 200, reason: null });
     expect(result.gemini.tests[0].latencyMs).toEqual(expect.any(Number));
+    expect(result.gemini.extractionConfigTests[0]).toMatchObject({ model: "gemini-3.8-flash", status: 200 });
+    expect(Object.keys(result.gemini.extractionConfigTests[0]).sort()).toEqual(["latencyMs", "model", "status"]);
+    expect(result.gemini.extractionConfigTests[0].latencyMs).toEqual(expect.any(Number));
     expect(result.groq.configured).toMatchObject({ model: "qwen/qwen3.8-27b", available: true });
     expect(result.groq.test).toMatchObject({ status: 200, reason: null });
     expect(result.groq.jsonTest).toMatchObject({ status: 200, reason: null });
@@ -56,10 +61,9 @@ describe("/api/dev/ai-check", () => {
 
     expect(result.candidates.map(({ model }: { model: string }) => model)).toEqual([
       "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash", "gemini-3.5-flash",
-      "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash",
-      "gemini-2.5-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest",
+      "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-flash-latest", "gemini-flash-lite-latest",
     ]);
-    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect(fetchMock).toHaveBeenCalledTimes(8);
     for (const [, init] of fetchMock.mock.calls) {
       const body = JSON.parse(init.body);
       expect(body.contents[0].parts).toHaveLength(2);

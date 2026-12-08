@@ -29,7 +29,10 @@ export class MenuExtractionFailedError extends Error {
 }
 
 const unavailableGeminiUntil = new Map<string, number>();
+const unavailableGeminiReason = new Map<string, "http_404" | "http_5xx_timeout">();
 const GEMINI_NOT_FOUND_COOLDOWN_MS = 10 * 60 * 1000;
+const consecutiveTransientFailures = new Map<string, number>();
+const GEMINI_TRANSIENT_COOLDOWN_MS = 3 * 60 * 1000;
 
 class ProviderHttpError extends Error {
   constructor(readonly status: number) {
@@ -60,7 +63,7 @@ function providerOutcome(error: unknown, responseStatus: number | null): string 
   return `${statusPrefix}_provider_error`;
 }
 
-const EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
+export const MENU_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
 
 TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu image with MAXIMUM ACCURACY.
 
@@ -100,6 +103,19 @@ CRITICAL RULES:
 7. CONFIDENCE NOTES: Flag issues.
 
 SCAN THE ENTIRE IMAGE. Return ONLY the JSON object. No explanations, no markdown.`;
+
+export function getGeminiGenerationConfig(model: string) {
+  return {
+    responseMimeType: "application/json",
+    // Gemini 3.5 deprecates sampling controls; omitting them avoids 400s and
+    // follows Google's current model-specific generateContent guidance.
+    ...( /^gemini-3\.(?:8|7)-/i.test(model)
+      ? { thinkingConfig: { thinkingLevel: "LOW" } }
+      : /^gemini-3\./i.test(model)
+        ? { thinkingConfig: { thinkingLevel: "MINIMAL" } }
+        : {}),
+  };
+}
 
 /**
  * Compute SHA-256 hash of file bytes for caching
@@ -238,24 +254,12 @@ async function extractWithGemini(
       contents: [
         {
           parts: [
-            { text: EXTRACTION_PROMPT },
+            { text: MENU_EXTRACTION_PROMPT },
             { inline_data: { mime_type: mimeType, data: base64Data } },
           ],
         },
       ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-        topP: 0.95,
-        topK: 40,
-        ...( /^gemini-2\.5-/i.test(model)
-          ? { thinkingConfig: { thinkingBudget: 0 } }
-          : /^gemini-3\.(?:8|7)-/i.test(model)
-            ? { thinkingConfig: { thinkingLevel: "LOW" } }
-            : /^gemini-3\./i.test(model)
-              ? { thinkingConfig: { thinkingLevel: "MINIMAL" } }
-              : {}),
-      },
+      generationConfig: getGeminiGenerationConfig(model),
     }),
   });
 
@@ -301,7 +305,7 @@ async function extractWithGroq(
         {
           role: "user",
           content: [
-            { type: "text", text: EXTRACTION_PROMPT },
+            { type: "text", text: MENU_EXTRACTION_PROMPT },
             {
               type: "image_url",
               image_url: { url: `data:${mimeType};base64,${base64Data}` },
@@ -330,6 +334,64 @@ async function extractWithGroq(
   if (!text) throw new ProviderResponseError(res.status, "empty_response");
   
   return new ProviderResponse(res.status, text);
+}
+
+/** Run one isolated provider request for the developer benchmark; never persists its result. */
+export async function benchmarkMenuWithProvider(input: {
+  bytes: Uint8Array;
+  base64Data?: string;
+  mimeType: string;
+  model: string;
+  provider: "gemini" | "groq";
+  timeoutMs?: number;
+}) {
+  const timeoutMs = input.timeoutMs ?? 40_000;
+  if (input.provider === "groq" && input.mimeType === "application/pdf") {
+    return {
+      model: input.model,
+      status: null,
+      latencyMs: 0,
+      outcome: "unsupported_pdf",
+      itemCount: null,
+      categoryCount: null,
+      unpricedItems: null,
+    };
+  }
+
+  const started = Date.now();
+  const deadline = started + timeoutMs;
+  const base64Data = input.base64Data ?? Buffer.from(input.bytes).toString("base64");
+  const result = await attemptExtraction(
+    input.model,
+    (signal) => input.provider === "gemini"
+      ? extractWithGemini(base64Data, input.mimeType, input.model, signal)
+      : extractWithGroq(base64Data, input.mimeType, signal),
+    { maxAttempts: 1, timeoutMs, deadline }
+  );
+  const attempt = result.attempts[0];
+  const statusMatch = attempt?.outcome.match(/http_(\d{3})/);
+  if (!result.success) {
+    return {
+      model: input.model,
+      status: statusMatch ? Number(statusMatch[1]) : null,
+      latencyMs: attempt?.latencyMs ?? Date.now() - started,
+      outcome: attempt?.outcome ?? "request_not_run",
+      itemCount: null,
+      categoryCount: null,
+      unpricedItems: null,
+    };
+  }
+
+  const items = result.data.categories.flatMap((category) => category.items);
+  return {
+    model: input.model,
+    status: statusMatch ? Number(statusMatch[1]) : null,
+    latencyMs: attempt?.latencyMs ?? Date.now() - started,
+    outcome: attempt?.outcome ?? "success",
+    itemCount: items.length,
+    categoryCount: result.data.categories.length,
+    unpricedItems: items.filter((item) => item.price === null || item.price === 0).length,
+  };
 }
 
 /**
@@ -390,7 +452,7 @@ export async function extractMenuFromImage(input: {
   // PDFs are sent directly to Gemini as inline data; no local PDF parser is bundled.
   const base64Data = Buffer.from(input.bytes).toString("base64");
   const deadline = Date.now() + 55_000;
-  const geminiPrimary = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const geminiPrimary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
   const geminiFallbacks = (process.env.GEMINI_FALLBACK_MODELS || process.env.GEMINI_FALLBACK_MODEL || "")
     .split(",").map((model) => model.trim()).filter((model) => model && model !== geminiPrimary);
   const safeGeminiLabel = (model: string) => /^gemini-[a-z0-9.-]{1,64}$/i.test(model) ? model : "gemini-custom";
@@ -400,7 +462,13 @@ export async function extractMenuFromImage(input: {
     const label = safeGeminiLabel(model);
     const unavailableUntil = unavailableGeminiUntil.get(model) ?? 0;
     if (unavailableUntil > Date.now()) {
-      const skipped: ProviderAttempt = { provider: label, attempt: 0, outcome: "http_404_cached", latencyMs: 0 };
+      const isNotFound = unavailableGeminiReason.get(model) === "http_404";
+      const skipped: ProviderAttempt = {
+        provider: label,
+        attempt: 0,
+        outcome: isNotFound ? "http_404_cached" : "http_5xx_timeout_cached",
+        latencyMs: 0,
+      };
       attempts.push(skipped);
       console.info("[Menu Extraction] provider skipped", { ...skipped, code: "MODEL_UNAVAILABLE_10M" });
       return null;
@@ -414,11 +482,35 @@ export async function extractMenuFromImage(input: {
     attempts.push(...result.attempts);
     if (result.attempts.some((entry) => entry.outcome === "http_404")) {
       unavailableGeminiUntil.set(model, Date.now() + GEMINI_NOT_FOUND_COOLDOWN_MS);
+      unavailableGeminiReason.set(model, "http_404");
+      consecutiveTransientFailures.delete(model);
       console.warn("[Menu Extraction] model marked unavailable", {
         provider: label,
         code: "http_404",
         cooldownSeconds: 600,
       });
+    } else {
+      for (const entry of result.attempts) {
+        const transientFailure = /^http_5\d\d(?:_|$)/.test(entry.outcome) || /_timeout$/.test(entry.outcome);
+        const failures = transientFailure ? (consecutiveTransientFailures.get(model) ?? 0) + 1 : 0;
+        if (transientFailure) consecutiveTransientFailures.set(model, failures);
+        else consecutiveTransientFailures.delete(model);
+        if (failures >= 2) {
+          unavailableGeminiUntil.set(model, Date.now() + GEMINI_TRANSIENT_COOLDOWN_MS);
+          unavailableGeminiReason.set(model, "http_5xx_timeout");
+          consecutiveTransientFailures.delete(model);
+          console.warn("[Menu Extraction] model temporarily unavailable", {
+            provider: label,
+            code: "TRANSIENT_FAILURES_2",
+            cooldownSeconds: 180,
+          });
+        }
+      }
+      if (result.success) {
+        unavailableGeminiUntil.delete(model);
+        unavailableGeminiReason.delete(model);
+        consecutiveTransientFailures.delete(model);
+      }
     }
     return result.success
       ? { menu: result.data, provider: result.provider, attempt: result.attempt }

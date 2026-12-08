@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireDevContext } from "../../../../lib/auth-context";
+import { getGeminiGenerationConfig, MENU_EXTRACTION_PROMPT } from "../../../../lib/menu-extraction";
 
 export const dynamic = "force-dynamic";
 
@@ -10,8 +11,6 @@ const CANDIDATE_MODELS = [
   "gemini-3.5-flash",
   "gemini-3.5-flash-lite",
   "gemini-3.1-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
   "gemini-flash-latest",
   "gemini-flash-lite-latest",
 ] as const;
@@ -30,10 +29,10 @@ function safeReason(status: number | null, error?: unknown) {
   return error ? "request_error" : null;
 }
 
-async function requestStatus(url: string, init: RequestInit) {
+async function requestStatus(url: string, init: RequestInit, timeoutMs = 25_000) {
   const started = performance.now();
   try {
-    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(25_000) });
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     return { status: response.status, latencyMs: Math.round(performance.now() - started), reason: safeReason(response.status) };
   } catch (error) {
     return { status: null, latencyMs: Math.round(performance.now() - started), reason: safeReason(null, error) };
@@ -60,21 +59,34 @@ async function testGeminiText(model: string, apiKey: string) {
         headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
         body: JSON.stringify({
           contents: [{ parts: [{ text: "Reply OK." }] }],
-          generationConfig: { maxOutputTokens: 8, ...geminiThinkingConfig(model) },
+          generationConfig: { ...getGeminiGenerationConfig(model), maxOutputTokens: 8 },
         }),
       }
     ),
   };
 }
 
-function geminiThinkingConfig(model: string) {
-  if (/^gemini-2\.5-/i.test(model)) return { thinkingConfig: { thinkingBudget: 0 } };
-  if (/^gemini-3\./i.test(model)) {
-    // The 3.8 and 3.7 docs list LOW as their minimum; newer 3.x families accept MINIMAL.
-    return { thinkingConfig: { thinkingLevel: /^(gemini-3\.(?:8|7)-)/i.test(model) ? "LOW" : "MINIMAL" } };
-  }
-  // Alias IDs are resolved by Google's backend; omit a speculative thinking option.
-  return {};
+async function testGeminiExtractionConfig(model: string, apiKey: string) {
+  const result = await requestStatus(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
+      body: JSON.stringify({
+        contents: [{ parts: [
+          { text: MENU_EXTRACTION_PROMPT },
+          { inline_data: { mime_type: "image/png", data: ONE_PIXEL_PNG } },
+        ] }],
+        generationConfig: getGeminiGenerationConfig(model),
+      }),
+    },
+    20_000
+  );
+  return {
+    model,
+    status: result.status,
+    latencyMs: result.latencyMs,
+  };
 }
 
 async function testGeminiCandidate(model: string, apiKey: string) {
@@ -102,7 +114,7 @@ export async function GET() {
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const groqKey = process.env.GROQ_API_KEY?.trim() ?? "";
-  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
+  const primary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
   const fallbackModels = (process.env.GEMINI_FALLBACK_MODELS || process.env.GEMINI_FALLBACK_MODEL || "")
     .split(",").map((model) => model.trim()).filter(Boolean);
   const groqModel = "qwen/qwen3.8-27b";
@@ -118,6 +130,9 @@ export async function GET() {
     : [];
   const configuredGemini = [...new Set([primary, ...fallbackModels])];
   const geminiTests = geminiKey ? await Promise.all(configuredGemini.map((model) => testGeminiText(model, geminiKey))) : [];
+  const extractionConfigTests = geminiKey
+    ? await Promise.all(configuredGemini.map((model) => testGeminiExtractionConfig(model, geminiKey)))
+    : [];
 
   const groqList = groqKey
     ? await fetchModelList("https://api.groq.com/openai/v1/models", { Authorization: `Bearer ${groqKey}` })
@@ -149,6 +164,7 @@ export async function GET() {
         ...fallbackModels.map((model) => ({ role: "fallback", model, configured: true, available: geminiModels.includes(model) })),
       ],
       tests: geminiTests,
+      extractionConfigTests,
       reason: geminiList.reason,
     },
     groq: {
