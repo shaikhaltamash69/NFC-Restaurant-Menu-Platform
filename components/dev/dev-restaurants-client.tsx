@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Loader2,
   Nfc,
+  Palette,
   Plus,
   Search,
   Sparkles,
@@ -403,6 +404,12 @@ export function DevRestaurantsClient({
                           <Button size="sm" variant="default">
                             <Sparkles className="h-3.5 w-3.5" />
                             Digitize
+                          </Button>
+                        </Link>
+                        <Link href={`/dev/restaurants/${r.id}/theme`}>
+                          <Button size="sm" variant="outline" aria-label={`Theme Studio for ${r.name}`}>
+                            <Palette className="h-3.5 w-3.5" />
+                            Theme
                           </Button>
                         </Link>
                         <form

@@ -13,6 +13,7 @@ describe("restaurant themes", () => {
   it("maps only validated values to CSS properties", () => {
     const vars = themeCssVariables({ ...DEFAULT_THEME, light: { tokens: { ...DEFAULT_THEME.light.tokens, brand: "red;}body{display:none" } } });
     expect(vars["--menu-brand"]).toBe(DEFAULT_THEME.light.tokens.brand);
+    expect(vars["--menu-hero-bg-1"]).toBe(DEFAULT_THEME.light.tokens.heroBg1);
     expect(Object.keys(vars).every((key) => key.startsWith("--menu-"))).toBe(true);
   });
   it("provides accessible text pairs in every preset and mode", () => {

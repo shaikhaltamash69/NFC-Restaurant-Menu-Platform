@@ -53,6 +53,7 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
     const receiveDraft = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent || event.data?.type !== "tapmenu-theme-preview") return;
       setTheme(parseRestaurantTheme(event.data.theme));
+      if (event.data.mode === "light" || event.data.mode === "dark") setMode(event.data.mode);
     };
     window.addEventListener("message", receiveDraft);
     window.parent.postMessage({ type: "tapmenu-theme-ready" }, window.location.origin);
@@ -93,7 +94,7 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
         {cta && <a href={cta.href} target={cta.external ? "_blank" : undefined} rel={cta.external ? "noopener noreferrer" : undefined} className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--menu-brand)] px-5 font-semibold text-white sm:hidden">{theme.cta.label}</a>}
       </div>
     </section>
-    {activeOffers.length > 0 && <div className="mx-auto max-w-6xl px-4 sm:px-6"><OfferCarousel offers={activeOffers} now={now} /></div>}
+    {activeOffers.length > 0 && <div className="mx-auto max-w-6xl px-4 sm:px-6"><OfferCarousel offers={activeOffers} now={now} brandColor={t.brand} /></div>}
     {specials.length > 0 && <div className="mx-auto max-w-6xl px-4 sm:px-6"><SpecialsStrip specials={specials} lang={lang} onClick={(special) => { const item = items.find((entry) => entry.id === special.item_id); if (item) setSelected(item); }} /></div>}
     <section aria-label="Menu filters" className="border-y border-[var(--menu-border)] bg-[var(--menu-surface)] px-4 py-4 sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 lg:flex-row">

@@ -1,0 +1,221 @@
+﻿{
+    "generatedAt":  "2026-12-08",
+    "status":  "blocked",
+    "reason":  "Headless screenshot capture could not start. Installed Microsoft Edge and Google Chrome both exited with Windows status 0x80000003; neither created a PNG. No screenshots are represented as successful.",
+    "manualReview":  "Required: use the Theme Studio iframe on a normal browser at 375, 768, and 1440 pixels, in both light and dark modes, before choosing a live layout.",
+    "cases":  [
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "editorial-ember",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "editorial-ember",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "midnight-gold",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "midnight-gold",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "fresh-green",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "fresh-green",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "royal-berry",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "royal-berry",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "clean-classic",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "375",
+                      "width":  375,
+                      "preset":  "clean-classic",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "editorial-ember",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "editorial-ember",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "midnight-gold",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "midnight-gold",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "fresh-green",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "fresh-green",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "royal-berry",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "royal-berry",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "clean-classic",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "768",
+                      "width":  768,
+                      "preset":  "clean-classic",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "editorial-ember",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "editorial-ember",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "midnight-gold",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "midnight-gold",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "fresh-green",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "fresh-green",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "royal-berry",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "royal-berry",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "clean-classic",
+                      "mode":  "light",
+                      "capture":  "blocked-before-file-created"
+                  },
+                  {
+                      "viewport":  "1440",
+                      "width":  1440,
+                      "preset":  "clean-classic",
+                      "mode":  "dark",
+                      "capture":  "blocked-before-file-created"
+                  }
+              ],
+    "captures":  [
+
+                 ]
+}

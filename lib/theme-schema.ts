@@ -26,7 +26,7 @@ export const DEFAULT_THEME: RestaurantTheme = {
   fonts: { display: "oswald", heading: "playfair", body: "inter" },
   light: { tokens: { bg: "#f7f2e7", surface: "#fffaf0", text: "#28221d", textMuted: "#6d6257", border: "#ded5c7", brand: "#bd2828", accent: "#d9a93c", heroBg1: "#20140f", heroBg2: "#462317", heroText: "#fffaf0", heroAccent: "#f0c75e", radius: "lg", density: "comfortable" } },
   dark: { tokens: { bg: "#11100f", surface: "#1b1918", text: "#f8f4ed", textMuted: "#b8ada0", border: "#39332e", brand: "#f16b52", accent: "#e6bd56", heroBg1: "#100d0b", heroBg2: "#35190f", heroText: "#fffaf0", heroAccent: "#f0c75e", radius: "lg", density: "comfortable" } },
-  hero: { lead: "CHOOSE YOUR", accentWord: "CRAVING.", watermark: "MENU", subline: "Find something delicious, made for you.", showWatermark: true },
+  hero: { lead: "FIND SOMETHING", accentWord: "DELICIOUS.", watermark: "MENU", subline: "Explore the dishes and specials made fresh for you.", showWatermark: true },
   features: { search: true, sort: true, vegOnly: true, whatsappButton: true, infoStrip: true }, cta: { label: "Order enquiry" },
 };
 
@@ -59,7 +59,7 @@ export function themeCssVariables(themeInput: unknown, mode: "light" | "dark" = 
   const theme = parseRestaurantTheme(themeInput);
   const selected = theme[mode].tokens;
   const out: Record<string, string> = {};
-  for (const key of TOKEN_KEYS) out[`--menu-${key.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}`] = selected[key];
+  for (const key of TOKEN_KEYS) out[`--menu-${key.replace(/[A-Z0-9]/g, (m) => `-${m.toLowerCase()}`)}`] = selected[key];
   out["--menu-radius"] = ({ sm: "0.375rem", md: "0.75rem", lg: "1rem", pill: "9999px" })[selected.radius];
   out["--menu-density"] = selected.density === "compact" ? "0.75rem" : "1rem";
   const families: Record<FontKey, string> = {
