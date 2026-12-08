@@ -3,6 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import { Sparkles } from "lucide-react";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type { DailySpecial } from "@/types/database";
 
 type LangCode = "en" | "hi" | "mr";
@@ -51,7 +52,7 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
               {special.image_url && (
                 <>
                   <Image
-                    src={special.image_url}
+                    src={resolveAssetUrl(special.image_url)!}
                     alt={special.title}
                     fill
                     sizes="(max-width: 640px) 75vw, 288px"

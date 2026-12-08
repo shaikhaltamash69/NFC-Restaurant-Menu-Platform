@@ -8,6 +8,7 @@ import {
   getActiveRestaurantSlugs,
   getPublicMenuBySlug,
 } from "@/lib/menu-data";
+import { resolveAssetUrl } from "@/lib/asset-url";
 
 export async function generateStaticParams() {
   const slugs = await getActiveRestaurantSlugs();
@@ -33,7 +34,7 @@ export async function generateMetadata(props: {
     `Browse the live digital menu, prices, and offers for ${restaurant.name}${
       restaurant.city ? ` in ${restaurant.city}` : ""
     }.`;
-  const imageUrl = restaurant.cover_url || restaurant.logo_url || "/og-image.png";
+  const imageUrl = resolveAssetUrl(restaurant.cover_url || restaurant.logo_url) || "/og-image.png";
   const isDefaultImage = !restaurant.cover_url && !restaurant.logo_url;
   const shareImage = {
     url: imageUrl,

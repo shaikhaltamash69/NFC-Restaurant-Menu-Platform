@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth-context";
 import { logAuditEvent } from "@/lib/audit";
 import { getDb } from "@/lib/db";
+import { deleteRestaurantImage } from "@/lib/storage";
 
 function assertOwnerOrDev(effectiveRole: string) {
   if (effectiveRole !== "owner" && effectiveRole !== "developer") {
@@ -807,4 +808,53 @@ export async function updateRestaurantProfileAction(input: z.infer<typeof profil
     }
     throw error;
   }
+}
+
+export async function removeRestaurantImageAction(input: {
+  field: "logo" | "cover" | "dish";
+  itemId?: string;
+  key?: string;
+}) {
+  const ctx = await requireAdminContext();
+  assertOwnerOrDev(ctx.effectiveRole);
+  const db = getDb();
+  let previous: string | null = null;
+  if (input.field === "logo" || input.field === "cover") {
+    const column = input.field === "logo" ? "logo_url" : "cover_url";
+    const result = await db.query<{ value: string | null }>(
+      `SELECT ${column} AS value FROM public.restaurants WHERE id = $1`,
+      [ctx.restaurant.id]
+    );
+    previous = result.rows[0]?.value ?? null;
+    await db.query(`UPDATE public.restaurants SET ${column} = NULL, updated_at = NOW() WHERE id = $1`, [ctx.restaurant.id]);
+  } else {
+    if (input.itemId) {
+      const result = await db.query<{ value: string | null }>(
+        `SELECT image_url AS value FROM public.menu_items WHERE id = $1 AND restaurant_id = $2`,
+        [input.itemId, ctx.restaurant.id]
+      );
+      previous = result.rows[0]?.value ?? null;
+      await db.query(
+        `UPDATE public.menu_items SET image_url = NULL, updated_at = NOW() WHERE id = $1 AND restaurant_id = $2`,
+        [input.itemId, ctx.restaurant.id]
+      );
+    } else {
+      previous = input.key ?? null;
+    }
+  }
+  if (previous) {
+    let key = previous;
+    try {
+      const url = new URL(previous);
+      const marker = "/restaurant-assets/";
+      const index = url.pathname.indexOf(marker);
+      if (index >= 0) key = decodeURIComponent(url.pathname.slice(index + marker.length));
+    } catch {
+      key = previous.replace(/^restaurant-assets\//, "");
+    }
+    const folder = input.field === "logo" ? "logos" : input.field === "cover" ? "covers" : "items";
+    if (key.startsWith(`${ctx.restaurant.id}/${folder}/`)) await deleteRestaurantImage(key);
+  }
+  await revalidateRestaurantCache(ctx.restaurant.id);
+  return { ok: true };
 }

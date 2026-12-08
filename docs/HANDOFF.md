@@ -9,6 +9,16 @@
 - Wrangler dry-run size: **2,315.30 KiB gzip** (about 2.26 MiB). Node-only `ws` is absent from the Worker bundle.
 - Latest successful run: Cloudflare build **#18**, triggered by commit `1a8f06c`. Find it in the [Cloudflare build workflow](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/workflows/cloudflare-build.yml).
 
+## Current work: image uploads and menu polish
+
+- Upload hardening was committed and pushed as `a439dbf` (`fix(upload): compress images and validate file signatures`). Browser image uploads are resized to at most 1600 px, encoded as WebP with JPEG fallback, and rejected above 3 MiB. The server checks JPEG/PNG/WebP/GIF magic bytes and MIME consistency, uses UUID object keys, and returns a safe user-facing failure message. `next.config.ts` allows 6 MiB server-action bodies.
+- The browser upload path now returns storage keys. `resolveAssetUrl()` supports keys, older absolute URLs, and site-relative URLs; `.env.local` and GitHub deploy builds need `NEXT_PUBLIC_ASSET_BASE_URL` set to the same public object-storage endpoint as `AWS_ENDPOINT_URL_S3` (the build workflow maps the existing GitHub secret into this public build variable).
+- Menu contact chips now use saved Google Maps links or a restaurant/address/city search URL, safe HTTP(S) social links, and digits-only WhatsApp links. The shared footer has the “Find us” contacts and opening hours. Auth layouts display a 44px “Back to home” target.
+- Logo, cover, and dish image removal clears the database field, deletes the matching storage object, and revalidates the restaurant cache. Selecting the same local file repeatedly is enabled by resetting each file input after selection; upload pending and errors are surfaced in the admin forms.
+- Unit suites cover image magic-byte/MIME validation, key extension mapping, contact URL building/visibility, and storage-key resolution. The build and tests do not exercise visual layout at 375px/1440px or real upload replacement cycles; those still require an authenticated browser session.
+- The prior preview upload failure is undiagnosed: the supplied 501 `NotImplemented` response said a request header implied unsupported functionality, and another request ended with `UND_ERR_SOCKET`. No Cloudflare runtime log or tail event was provided to distinguish CPU (1102), body limit, or storage signing; do not infer a cause from those local errors.
+- Manual verification still required: replace logo, cover and dish image three times each (same file and different files), then confirm deleted objects and cleared DB fields. College preview login previously failed `Invalid origin`, so this cannot be claimed as done here.
+
 ## What has been verified
 
 - Linux CI on Node 22: typecheck, 76 tests, OpenNext build, Wrangler dry-run and `ws` exclusion check passed.
@@ -49,6 +59,7 @@ Names only; never place values in this document:
 - Deploy credentials: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 - App runtime: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `REVALIDATE_SECRET`, `ANALYTICS_SALT`.
 - Optional provider keys may be omitted if unused. The workflow skips empty app secrets and lists skipped names.
+- `NEXT_PUBLIC_ASSET_BASE_URL` is a public build variable populated from `AWS_ENDPOINT_URL_S3`; it is not an access key or secret.
 - Cloudflare token permissions used/requested: Workers Scripts Edit, Workers KV Edit, D1 Edit, Workers Tail Read, Account Settings Read, and User Details Read.
 
 Use the same Neon production database that contains migrations `005`, `006`, and `007`. `DATABASE_URL` must be the pooled URL. Do not put secret values in `wrangler.jsonc`, commits, screenshots, issue reports, or chat. `.env.local` is ignored by Git.

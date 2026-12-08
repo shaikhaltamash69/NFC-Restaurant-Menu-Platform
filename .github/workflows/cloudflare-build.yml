@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - chore/cloudflare-workers
+      - master
   workflow_dispatch:
 
 jobs:
@@ -16,6 +17,7 @@ jobs:
       NEON_AUTH_JWKS_URL: https://auth.example.invalid/.well-known/jwks.json
       NEON_AUTH_COOKIE_SECRET: ci-only-placeholder-cookie-secret-not-for-use
       AWS_ENDPOINT_URL_S3: https://storage.example.invalid
+      NEXT_PUBLIC_ASSET_BASE_URL: https://storage.example.invalid
       AWS_REGION: us-east-1
       REQUIRE_VERIFIED_EMAIL: "false"
       ANALYTICS_SALT: ci-only-placeholder-salt
@@ -58,6 +60,18 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/chore/cloudflare-workers' &&
+      contains(github.event.head_commit.message, '[deploy]')
+    needs: build
+    concurrency:
+      group: cloudflare-deploy
+      cancel-in-progress: false
+    uses: ./.github/workflows/cloudflare-deploy.yml
+    secrets: inherit
+
+  deploy-master:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/master' &&
       contains(github.event.head_commit.message, '[deploy]')
     needs: build
     concurrency:

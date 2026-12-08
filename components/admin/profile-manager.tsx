@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   removeStaffMemberAction,
+  removeRestaurantImageAction,
   updateRestaurantProfileAction,
 } from "@/app/actions/admin";
 import { createStaffInviteAction, refreshStaffInviteLinkAction, revokeStaffInviteAction } from "@/app/actions/access";
@@ -24,6 +25,7 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { uploadRestaurantImage } from "@/lib/image-upload";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type {
   AuditLog,
   Restaurant,
@@ -111,6 +113,25 @@ export function ProfileManager({
       else setCoverUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemoveImage(kind: "logos" | "covers") {
+    setUploading(true);
+    setError(null);
+    try {
+      const currentKey = kind === "logos" ? logoUrl : coverUrl;
+      await removeRestaurantImageAction({
+        field: kind === "logos" ? "logo" : "cover",
+        key: currentKey ?? undefined,
+      });
+      if (kind === "logos") setLogoUrl(null);
+      else setCoverUrl(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove image.");
     } finally {
       setUploading(false);
     }
@@ -278,23 +299,25 @@ export function ProfileManager({
                 <div className="flex items-center gap-3">
                   {logoUrl && (
                     <div className="relative h-14 w-14 rounded-xl overflow-hidden border">
-                      <Image src={logoUrl} alt="Logo" fill sizes="56px" className="object-cover" />
+                      <Image src={resolveAssetUrl(logoUrl)!} alt="Logo" fill sizes="56px" className="object-cover" />
                     </div>
                   )}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
-                    <ImagePlus className="h-4 w-4" />
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Logo"}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      disabled={isStaffOnly}
+                      disabled={isStaffOnly || uploading}
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
                         if (f) handleUpload("logos", f);
                       }}
                     />
                   </label>
+                  {logoUrl && <Button type="button" variant="ghost" disabled={uploading || isStaffOnly} onClick={() => handleRemoveImage("logos")}>Remove image</Button>}
                 </div>
               </div>
 
@@ -304,23 +327,25 @@ export function ProfileManager({
                 <div className="flex items-center gap-3">
                   {coverUrl && (
                     <div className="relative h-14 w-24 rounded-xl overflow-hidden border">
-                      <Image src={coverUrl} alt="Cover" fill sizes="96px" className="object-cover" />
+                      <Image src={resolveAssetUrl(coverUrl)!} alt="Cover" fill sizes="96px" className="object-cover" />
                     </div>
                   )}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
-                    <ImagePlus className="h-4 w-4" />
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Cover"}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      disabled={isStaffOnly}
+                      disabled={isStaffOnly || uploading}
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
                         if (f) handleUpload("covers", f);
                       }}
                     />
                   </label>
+                  {coverUrl && <Button type="button" variant="ghost" disabled={uploading || isStaffOnly} onClick={() => handleRemoveImage("covers")}>Remove image</Button>}
                 </div>
               </div>
             </div>

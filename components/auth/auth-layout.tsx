@@ -19,7 +19,10 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
           <Link href="/" className="text-sm text-blue-200/80 transition-colors hover:text-white">← Back to homepage</Link>
         </div>
       </div>
-      <div className="flex flex-1 flex-col items-center justify-center p-6 lg:p-12">
+      <div className="relative flex flex-1 flex-col items-center justify-center p-6 pt-20 lg:p-12">
+        <Link href="/" aria-label="Back to home" className="absolute left-4 top-4 inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800 lg:left-8 lg:top-6">
+          ← Back to home
+        </Link>
         <div className="w-full max-w-md space-y-8">
           <div className="mb-8 text-center lg:hidden"><Link href="/"><TapMenuLogo className="mx-auto h-10 text-[#0a1a33] dark:text-white" /></Link></div>
           {children}

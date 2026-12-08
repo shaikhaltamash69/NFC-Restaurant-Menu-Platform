@@ -6,6 +6,7 @@ import { X, Flame, AlertTriangle } from "lucide-react";
 import { DietBadge } from "./diet-badge";
 import { formatINR } from "@/lib/utils";
 import { computeItemPrice } from "@/lib/pricing";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { ModalDialog } from "@/components/ui/dialog";
 import type { MenuItem, Offer } from "@/types/database";
 
@@ -97,7 +98,7 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
         {item.image_url && (
           <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-muted -mt-5 -mx-5 mb-4">
             <Image
-              src={item.image_url}
+              src={resolveAssetUrl(item.image_url)!}
               alt={getItemName()}
               fill
               sizes="(max-width: 768px) 100vw, 576px"

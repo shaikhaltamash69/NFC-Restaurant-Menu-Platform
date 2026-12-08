@@ -22,6 +22,7 @@ import {
   deleteCategoryAction,
   reorderCategoriesAction,
   reorderItemsAction,
+  removeRestaurantImageAction,
   saveCategoryAction,
   saveItemAction,
   toggleItemAvailabilityAction,
@@ -36,6 +37,7 @@ import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { uploadRestaurantImage } from "@/lib/image-upload";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { cn, formatINR } from "@/lib/utils";
 import type { Category, DietType, MenuItem, UserRole } from "@/types/database";
 
@@ -244,6 +246,24 @@ export function MenuManager({
       setError(err instanceof Error ? err.message : "Image upload failed");
     } finally {
       setUploadingImage(false);
+    }
+  }
+
+  async function handleRemoveItemImage() {
+    setError(null);
+    setBusy(true);
+    try {
+      await removeRestaurantImageAction({
+        field: "dish",
+        itemId: editingItem?.id,
+        key: itemImageUrl ?? undefined,
+      });
+      setItemImageUrl(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove image.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -599,7 +619,7 @@ export function MenuManager({
                             {item.image_url && (
                               <div className="relative h-12 w-12 rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 shrink-0">
                                 <Image
-                                  src={item.image_url}
+                                  src={resolveAssetUrl(item.image_url)!}
                                   alt={item.name}
                                   fill
                                   sizes="48px"
@@ -892,7 +912,7 @@ export function MenuManager({
               {itemImageUrl && (
                 <div className="relative h-16 w-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shrink-0">
                   <Image
-                    src={itemImageUrl}
+                    src={resolveAssetUrl(itemImageUrl)!}
                     alt="Dish preview"
                     fill
                     sizes="64px"
@@ -912,8 +932,11 @@ export function MenuManager({
                   accept="image/*"
                   capture="environment"
                   className="hidden"
+                  disabled={uploadingImage || isStaffOnly}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.currentTarget.value = "";
+                    setError(null);
                     if (f) handleImageUpload(f);
                   }}
                 />
@@ -923,9 +946,10 @@ export function MenuManager({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => setItemImageUrl(null)}
+                  disabled={busy || uploadingImage}
+                  onClick={handleRemoveItemImage}
                 >
-                  Remove
+                  Remove image
                 </Button>
               )}
             </div>
