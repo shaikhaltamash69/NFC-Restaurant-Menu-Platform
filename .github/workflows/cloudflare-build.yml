@@ -21,8 +21,8 @@ jobs:
       AWS_REGION: us-east-1
       REQUIRE_VERIFIED_EMAIL: "false"
       ANALYTICS_SALT: ci-only-placeholder-salt
-      GEMINI_MODEL: gemini-2.5-flash
-      GEMINI_FALLBACK_MODEL: gemini-2.5-flash-lite
+      GEMINI_MODEL: gemini-3.8-flash
+      GEMINI_FALLBACK_MODEL: ""
       NEXTJS_ENV: production
     steps:
       - uses: actions/checkout@v4

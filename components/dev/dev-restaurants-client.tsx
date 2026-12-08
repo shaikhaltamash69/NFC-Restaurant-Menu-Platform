@@ -71,6 +71,8 @@ export function DevRestaurantsClient({
   const [error, setError] = React.useState<string | null>(null);
   const [storageCheckRunning, setStorageCheckRunning] = React.useState(false);
   const [storageCheckResult, setStorageCheckResult] = React.useState<string | null>(null);
+  const [aiCheckRunning, setAiCheckRunning] = React.useState(false);
+  const [aiCheckResult, setAiCheckResult] = React.useState<string | null>(null);
 
   async function runStorageCheck() {
     setStorageCheckRunning(true);
@@ -88,6 +90,20 @@ export function DevRestaurantsClient({
       setStorageCheckResult("Storage check request failed. Reload and try again.");
     } finally {
       setStorageCheckRunning(false);
+    }
+  }
+
+  async function runAiCheck() {
+    setAiCheckRunning(true);
+    setAiCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/ai-check", { cache: "no-store" });
+      const result = await response.json();
+      setAiCheckResult(JSON.stringify(result, null, 2));
+    } catch {
+      setAiCheckResult("AI check request failed. Reload and try again.");
+    } finally {
+      setAiCheckRunning(false);
     }
   }
 
@@ -170,6 +186,10 @@ export function DevRestaurantsClient({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={runAiCheck} disabled={aiCheckRunning}>
+            {aiCheckRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Run AI check
+          </Button>
           <Button type="button" variant="outline" onClick={runStorageCheck} disabled={storageCheckRunning}>
             {storageCheckRunning && <Loader2 className="h-4 w-4 animate-spin" />}
             Run storage check
@@ -181,6 +201,7 @@ export function DevRestaurantsClient({
         </div>
       </div>
       {storageCheckResult && <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">{storageCheckResult}</pre>}
+      {aiCheckResult && <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">{aiCheckResult}</pre>}
 
       {ownerInvite && (
         <section

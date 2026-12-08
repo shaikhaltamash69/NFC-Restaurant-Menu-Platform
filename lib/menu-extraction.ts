@@ -27,6 +27,9 @@ export class MenuExtractionFailedError extends Error {
   }
 }
 
+const unavailableGeminiUntil = new Map<string, number>();
+const GEMINI_NOT_FOUND_COOLDOWN_MS = 10 * 60 * 1000;
+
 class ProviderHttpError extends Error {
   constructor(readonly status: number) {
     super(`HTTP ${status}`);
@@ -34,13 +37,18 @@ class ProviderHttpError extends Error {
   }
 }
 
-function providerOutcome(error: unknown): string {
+class ProviderResponse {
+  constructor(readonly status: number, readonly data: unknown) {}
+}
+
+function providerOutcome(error: unknown, responseStatus: number | null): string {
   if (error instanceof ProviderHttpError) return `http_${error.status}`;
-  if (error instanceof Error && /timeout|abort/i.test(error.message)) return "timeout";
-  if (error instanceof SyntaxError) return "invalid_json";
-  if (error instanceof Error && "issues" in error) return "schema_invalid";
-  if (error instanceof TypeError) return "network_error";
-  return "provider_error";
+  const statusPrefix = responseStatus === null ? "no_http_status" : `http_${responseStatus}`;
+  if (error instanceof Error && /timeout|abort/i.test(error.message)) return `${statusPrefix}_timeout`;
+  if (error instanceof SyntaxError) return `${statusPrefix}_invalid_json`;
+  if (error instanceof Error && "issues" in error) return `${statusPrefix}_schema_invalid`;
+  if (error instanceof TypeError) return `${statusPrefix}_network_error`;
+  return `${statusPrefix}_provider_error`;
 }
 
 const EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
@@ -132,11 +140,12 @@ async function attemptExtraction(
 > {
   const attempts: ProviderAttempt[] = [];
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let responseStatus: number | null = null;
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 25000);
       
-      const data = await Promise.race([
+      const response = await Promise.race([
         extractFn(),
         new Promise((_, reject) => {
           controller.signal.addEventListener("abort", () =>
@@ -146,6 +155,8 @@ async function attemptExtraction(
       ]);
       
       clearTimeout(timeoutId);
+      const data = response instanceof ProviderResponse ? response.data : response;
+      responseStatus = response instanceof ProviderResponse ? response.status : null;
       
       // Strip ```json fences if present
       let cleaned = typeof data === "string" ? data : JSON.stringify(data);
@@ -155,17 +166,17 @@ async function attemptExtraction(
       const parsed = JSON.parse(cleaned);
       const validated = mapExtractedJsonToReviewMenu(parsed);
       
-      attempts.push({ provider: providerName, attempt, outcome: "success" });
+      attempts.push({ provider: providerName, attempt, outcome: responseStatus === null ? "no_http_status_success" : `http_${responseStatus}_success` });
       console.info("[Menu Extraction] provider attempt", attempts.at(-1));
       return { success: true, data: validated, provider: providerName, attempt, attempts };
       
     } catch (error: any) {
       const status = error instanceof ProviderHttpError ? error.status : 0;
-      const outcome = providerOutcome(error);
+      const outcome = providerOutcome(error, responseStatus);
       attempts.push({ provider: providerName, attempt, outcome });
       
       // Retry on 429, 500, 503, or timeout
-      const shouldRetry = [429, 500, 503].includes(status) || outcome === "timeout";
+      const shouldRetry = [429, 503].includes(status) || outcome.endsWith("_timeout");
       
       if (shouldRetry && attempt < maxAttempts) {
         const backoff = attempt === 1 ? 800 : 1600;
@@ -178,7 +189,7 @@ async function attemptExtraction(
       return { success: false, attempts };
     }
   }
-  
+
   return { success: false, attempts };
 }
 
@@ -230,7 +241,7 @@ async function extractWithGemini(
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
   if (!text) throw new Error("Gemini returned empty response");
   
-  return JSON.parse(text);
+  return new ProviderResponse(res.status, text);
 }
 
 /**
@@ -280,7 +291,7 @@ async function extractWithGroq(
   const text = json.choices?.[0]?.message?.content ?? "";
   if (!text) throw new Error("Groq returned empty response");
   
-  return JSON.parse(text);
+  return new ProviderResponse(res.status, text);
 }
 
 /**
@@ -339,29 +350,49 @@ export async function extractMenuFromImage(input: {
   
   // PDFs are sent directly to Gemini as inline data; no local PDF parser is bundled.
   const base64Data = Buffer.from(input.bytes).toString("base64");
-  const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+  const geminiPrimary = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const geminiFallback = process.env.GEMINI_FALLBACK_MODEL?.trim() || "";
   const safeGeminiLabel = (model: string) => /^gemini-[a-z0-9.-]{1,64}$/i.test(model) ? model : "gemini-custom";
   const attempts: ProviderAttempt[] = [];
+
+  async function tryGemini(model: string) {
+    const label = safeGeminiLabel(model);
+    const unavailableUntil = unavailableGeminiUntil.get(model) ?? 0;
+    if (unavailableUntil > Date.now()) {
+      const skipped: ProviderAttempt = { provider: label, attempt: 0, outcome: "http_404_cached" };
+      attempts.push(skipped);
+      console.info("[Menu Extraction] provider skipped", { ...skipped, code: "MODEL_UNAVAILABLE_10M" });
+      return null;
+    }
+
+    const result = await attemptExtraction(
+      label,
+      () => extractWithGemini(base64Data, input.mimeType, model)
+    );
+    attempts.push(...result.attempts);
+    if (result.attempts.some((entry) => entry.outcome === "http_404")) {
+      unavailableGeminiUntil.set(model, Date.now() + GEMINI_NOT_FOUND_COOLDOWN_MS);
+      console.warn("[Menu Extraction] model marked unavailable", {
+        provider: label,
+        code: "http_404",
+        cooldownSeconds: 600,
+      });
+    }
+    return result.success
+      ? { menu: result.data, provider: result.provider, attempt: result.attempt }
+      : null;
+  }
   
   // Try Gemini primary (vision)
   if (process.env.GEMINI_API_KEY) {
-    const result = await attemptExtraction(
-      safeGeminiLabel(geminiPrimary),
-      () => extractWithGemini(base64Data, input.mimeType, geminiPrimary)
-    );
-    attempts.push(...result.attempts);
-    if (result.success) return { menu: result.data, provider: result.provider, attempt: result.attempt, attempts };
+    const result = await tryGemini(geminiPrimary);
+    if (result) return { ...result, attempts };
   }
   
   // Try Gemini fallback (vision)
-  if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-    const result = await attemptExtraction(
-      safeGeminiLabel(geminiFallback),
-      () => extractWithGemini(base64Data, input.mimeType, geminiFallback)
-    );
-    attempts.push(...result.attempts);
-    if (result.success) return { menu: result.data, provider: result.provider, attempt: result.attempt, attempts };
+  if (process.env.GEMINI_API_KEY && geminiFallback && geminiFallback !== geminiPrimary) {
+    const result = await tryGemini(geminiFallback);
+    if (result) return { ...result, attempts };
   }
   
   // Try Groq (vision)

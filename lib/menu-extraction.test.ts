@@ -56,9 +56,58 @@ describe("menu extraction & CSV parser", () => {
     expect(result.attempt).toBe(1);
     expect(result.attempts).toEqual([
       { provider: "gemini-test-model", attempt: 1, outcome: "http_401" },
-      { provider: "qwen/qwen3.8-27b", attempt: 1, outcome: "success" },
+      { provider: "qwen/qwen3.8-27b", attempt: 1, outcome: "http_200_success" },
     ]);
     expect(result.menu.categories[0].items[0].price).toBe(0);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("does not retry a missing Gemini model and caches its 404 for the isolate", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+    vi.stubEnv("GEMINI_MODEL", "gemini-missing-cooldown-test");
+    vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+    vi.stubEnv("AI_PROVIDER", "");
+    vi.stubEnv("NODE_ENV", "test");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("ignored", { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify({ categories: [{ name: "Mains", items: [{ name: "Dal", price: 10 }] }] }) } }] }))
+      .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify({ categories: [{ name: "Mains", items: [{ name: "Dal", price: 10 }] }] }) } }] }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { extractMenuFromImage } = await import("./menu-extraction");
+    const input = { bytes: new Uint8Array([4, 5, 6]), mimeType: "image/jpeg", filename: "menu.jpg" };
+    const first = await extractMenuFromImage(input);
+    const second = await extractMenuFromImage(input);
+
+    expect(first.attempts[0]).toEqual({ provider: "gemini-missing-cooldown-test", attempt: 1, outcome: "http_404" });
+    expect(second.attempts[0]).toEqual({ provider: "gemini-missing-cooldown-test", attempt: 0, outcome: "http_404_cached" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("retries a Gemini 503 once and records the HTTP status on both attempts", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+    vi.stubEnv("GEMINI_MODEL", "gemini-retry-503-test");
+    vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("AI_PROVIDER", "");
+    vi.stubEnv("NODE_ENV", "test");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("ignored", { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: JSON.stringify({ categories: [{ name: "Mains", items: [{ name: "Dal", price: 10 }] }] }) }] } }],
+      }), { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { extractMenuFromImage } = await import("./menu-extraction");
+    const result = await extractMenuFromImage({ bytes: new Uint8Array([7]), mimeType: "image/jpeg", filename: "menu.jpg" });
+
+    expect(result.provider).toBe("gemini-retry-503-test");
+    expect(result.attempts.map(({ outcome }) => outcome)).toEqual(["http_503", "http_200_success"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
