@@ -28,6 +28,7 @@ import {
 } from "@/lib/pricing";
 import { cn, formatINR } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
   MenuItem,
@@ -277,11 +278,12 @@ export function MenuViewer({
     }
   }
 
-  const primaryColor = restaurant.theme?.primary || "#c2410c";
+  const legacyTheme = getLegacyThemeControls(restaurant.theme);
+  const primaryColor = legacyTheme.primary;
   const fontClass =
-    restaurant.theme?.font === "playfair"
+    legacyTheme.font === "playfair"
       ? "font-serif"
-      : restaurant.theme?.font === "plus_jakarta"
+      : legacyTheme.font === "plus_jakarta"
       ? "[font-family:var(--font-plus-jakarta)]"
       : "";
 

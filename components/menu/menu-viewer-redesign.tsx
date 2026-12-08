@@ -18,6 +18,7 @@ import { isOfferActiveAt } from "@/lib/pricing";
 import { toDisplayCase } from "@/lib/utils";
 import { getRestaurantLinks } from "@/lib/menu-links";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
   MenuItem,
@@ -299,7 +300,7 @@ export function MenuViewerRedesign({
     }
   };
 
-  const primaryColor = restaurant.theme?.primary || "#c2410c";
+  const primaryColor = getLegacyThemeControls(restaurant.theme).primary;
 
   React.useEffect(() => {
     document.documentElement.style.setProperty("--brand", primaryColor);
