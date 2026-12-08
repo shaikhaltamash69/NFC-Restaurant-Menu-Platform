@@ -33,6 +33,12 @@ import { compressImage } from "@/lib/client-image";
 import { cn } from "@/lib/utils";
 import type { DietType, MenuItem, MenuUpload, Restaurant } from "@/types/database";
 
+function formatAttemptDiagnostic(attempts?: Array<{ provider: string; attempt: number; outcome: string }>) {
+  return attempts?.length
+    ? attempts.map(({ provider, attempt, outcome }) => `${provider}#${attempt} ${outcome}`).join(", ")
+    : null;
+}
+
 export function DigitizationStudio({
   restaurant,
   existingItems,
@@ -51,6 +57,7 @@ export function DigitizationStudio({
   const [previewMime, setPreviewMime] = React.useState<string>("image/jpeg");
   const [uploadId, setUploadId] = React.useState<string | null>(null);
   const [extracted, setExtracted] = React.useState<ExtractedMenu | null>(null);
+  const [extractionSources, setExtractionSources] = React.useState<Array<{ provider: string; attempt: number }>>([]);
 
   const [csvText, setCsvText] = React.useState(
     `category,name,description,price,diet\nStarters,"Crispy Corn","Tossed with pepper & herbs",220,veg\nMains,"Butter Chicken","Smoked tandoori chicken in makhani",440,non_veg`
@@ -64,6 +71,7 @@ export function DigitizationStudio({
   const [error, setError] = React.useState<string | null>(null);
   const [errorCode, setErrorCode] = React.useState<string | null>(null);
   const [errorDetail, setErrorDetail] = React.useState<string | null>(null);
+  const [attemptDiagnostic, setAttemptDiagnostic] = React.useState<string | null>(null);
 
   const existingNames = React.useMemo(
     () => new Set(existingItems.map((i) => i.name.trim().toLowerCase())),
@@ -76,10 +84,12 @@ export function DigitizationStudio({
     setError(null);
     setErrorCode(null);
     setErrorDetail(null);
+    setAttemptDiagnostic(null);
     setMessage(null);
 
     try {
       const mergedCategories: ExtractedMenu["categories"] = [];
+      const sources: Array<{ provider: string; attempt: number }> = [];
       let lastSignedUrl: string | null = null;
       let lastUploadId: string | null = null;
       let lastMime = files[0].type;
@@ -107,7 +117,7 @@ export function DigitizationStudio({
           method: "POST",
           body: formData,
         });
-        let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+        let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
         try {
           json = await res.json();
         } catch {
@@ -121,18 +131,21 @@ export function DigitizationStudio({
         if (!res.ok) {
           setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
           setErrorDetail(typeof json.detail === "string" ? json.detail : null);
+          setAttemptDiagnostic(formatAttemptDiagnostic(json.attempts));
           throw new Error(typeof json.error === "string" ? json.error : "Extraction failed");
         }
         if (json.signedUrl) lastSignedUrl = json.signedUrl;
         if (json.uploadId) lastUploadId = json.uploadId;
         const menu = json.extracted as ExtractedMenu;
         mergedCategories.push(...menu.categories);
+        if (json.provider) sources.push({ provider: json.provider, attempt: json.attempt ?? 0 });
       }
 
       setPreviewUrl(lastSignedUrl);
       setPreviewMime(lastMime);
       setUploadId(lastUploadId);
       setExtracted({ categories: mergedCategories });
+      setExtractionSources(sources);
       setMessage(
         "Extraction complete! Review highlighted rows on the right before importing as drafts."
       );
@@ -318,6 +331,7 @@ export function DigitizationStudio({
           {error}
           {errorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {errorCode}</p>}
           {errorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{errorDetail}</p>}
+          {attemptDiagnostic && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Attempts: {attemptDiagnostic}</p>}
         </div>
       )}
       {message && (
@@ -325,6 +339,11 @@ export function DigitizationStudio({
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{message}</span>
         </div>
+      )}
+      {extracted && extractionSources.length > 0 && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Extracted with {extractionSources.map(({ provider, attempt }) => `${provider}${attempt ? ` (attempt ${attempt})` : " (cached)"}`).join(", ")}
+        </p>
       )}
 
       {mode === "ai" && (
@@ -552,7 +571,11 @@ export function DigitizationStudio({
                     key={u.id}
                     className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2"
                   >
-                    <span className="truncate">{u.file_url}</span>
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">{u.file_url}</span>
+                      {u.provider && <span className="text-[11px] text-zinc-500">Provider: {u.provider}</span>}
+                      {u.status === "failed" && u.error && <span className="block truncate text-[11px] text-zinc-500">Attempts: {u.error}</span>}
+                    </div>
                     <div className="flex items-center gap-2">
                       <Badge variant={u.status === "failed" ? "destructive" : "default"}>
                         {u.status}
@@ -566,13 +589,14 @@ export function DigitizationStudio({
                             setError(null);
                             setErrorCode(null);
                             setErrorDetail(null);
+                            setAttemptDiagnostic(null);
                             try {
                               const res = await fetch("/api/extract-menu", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ uploadId: u.id }),
                               });
-                              let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+                              let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
                               try {
                                 json = await res.json();
                               } catch {
@@ -586,12 +610,14 @@ export function DigitizationStudio({
                               if (!res.ok) {
                                 setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
                                 setErrorDetail(typeof json.detail === "string" ? json.detail : null);
+                                setAttemptDiagnostic(formatAttemptDiagnostic(json.attempts));
                                 throw new Error(typeof json.error === "string" ? json.error : "Re-extraction failed");
                               }
                               setPreviewUrl(json.signedUrl || u.file_url);
                               setPreviewMime(u.file_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
                               setUploadId(json.uploadId || u.id);
                               setExtracted(json.extracted as ExtractedMenu);
+                              setExtractionSources(json.provider ? [{ provider: json.provider, attempt: json.attempt ?? 0 }] : []);
                               setMessage("Re-extraction complete! Review and import as drafts.");
                               router.refresh();
                             } catch (err) {

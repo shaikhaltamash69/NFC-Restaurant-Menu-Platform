@@ -1,5 +1,14 @@
 # Cloudflare preview handoff
 
+## Menu extraction observability update (2026-12-08)
+
+- Extraction results now return the successful provider, its successful attempt number, and a sanitized per-attempt outcome list. The UI shows the provider after success and attempt summaries for failed uploads. Provider diagnostics contain model IDs and controlled codes only (`http_503`, `timeout`, `schema_invalid`, etc.); response bodies and credentials are not logged or shown.
+- The successful provider is written to the optional `menu_uploads.provider` column. Before that column exists, the app detects PostgreSQL undefined-column (`42703`) and saves the extraction using the existing columns. Failed upload history stores the concise attempt summary in the existing `error` field.
+- Added [migration 008](../migrations/008_menu_upload_provider.sql) as an idempotent nullable text column addition. **It has been created but not run**; apply it manually when ready. No database migration was run by this change.
+- Extracted JSON is normalized for the review table. Valid names/categories remain intact; a `null` price becomes `0` and receives the existing missing-price review flag.
+- Groq's current docs list `qwen/qwen3.8-27b` as an active model with image and text input, vision, and JSON mode. The model ID was not changed. Sources: [Groq vision docs](https://console.groq.com/docs/vision), [Groq model list](https://console.groq.com/docs/models).
+- Local typecheck/tests/build validate the code path, but a successful real provider response, logged-out/authenticated preview behavior, and Workers runtime logs have not been re-verified in this change. Re-run an extraction on the updated preview to confirm the provider line and failure summaries.
+
 ## Current state
 
 - Working branch: `chore/cloudflare-workers`. Do not merge to `master` until the preview checks below pass.

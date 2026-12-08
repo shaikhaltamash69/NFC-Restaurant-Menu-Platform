@@ -13,7 +13,9 @@ export const extractedVariantSchema = z.object({
 export const extractedItemSchema = z.object({
   name: z.string().min(1).max(160),
   description: z.string().max(600).optional().default(""),
-  price: z.number().min(0),
+  // Some vision responses encode an unreadable price as null. Keep the dish
+  // and category, and surface it to review as 0 (the existing missing-price flag).
+  price: z.number().min(0).nullable().transform((price) => price ?? 0),
   diet: z.enum(["veg", "non_veg", "egg", "vegan"]).default("veg"),
   variants: z.array(extractedVariantSchema).default([]),
   confidence_notes: z.array(z.string()).default([]),
@@ -32,6 +34,11 @@ export type ExtractedVariant = z.infer<typeof extractedVariantSchema>;
 export type ExtractedItem = z.infer<typeof extractedItemSchema>;
 export type ExtractedCategory = z.infer<typeof extractedCategorySchema>;
 export type ExtractedMenu = z.infer<typeof extractedMenuSchema>;
+
+/** Normalize model JSON into the exact shape used by the editable review table. */
+export function mapExtractedJsonToReviewMenu(value: unknown): ExtractedMenu {
+  return annotateConfidenceFlags(extractedMenuSchema.parse(value));
+}
 
 // ============================================================================
 // CONFIDENCE FLAGS ANNOTATION

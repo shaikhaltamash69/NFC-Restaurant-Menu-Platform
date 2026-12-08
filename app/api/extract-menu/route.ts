@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
-import { extractMenuFromImage, computeFileHash } from "@/lib/menu-extraction";
+import { extractMenuFromImage, computeFileHash, MenuExtractionFailedError, type ProviderAttempt } from "@/lib/menu-extraction";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadMenuFile } from "@/lib/storage";
 import { sanitizeFilename } from "@/lib/utils";
@@ -23,6 +23,34 @@ function extractionErrorCode(error: unknown, stage: "storage" | "ai") {
   if (stage === "storage") return getStorageDiagnosticCode(error, "GET");
   const message = error instanceof Error ? error.message : "";
   return /all (?:ai )?providers failed/i.test(message) ? "AI_ALL_PROVIDERS_FAILED" : "EXTRACTION_FAILED";
+}
+
+function formatProviderAttempts(attempts: ProviderAttempt[]) {
+  return attempts
+    .map(({ provider, attempt, outcome }) => `${provider}#${attempt}:${outcome}`)
+    .join(", ")
+    .slice(0, 500);
+}
+
+async function saveExtractedUpload(
+  db: ReturnType<typeof getDb>,
+  uploadId: string,
+  menu: unknown,
+  provider: string
+) {
+  try {
+    await db.query(
+      `UPDATE public.menu_uploads SET status = $1, extracted_json = $2, provider = $3 WHERE id = $4`,
+      ["extracted", JSON.stringify(menu), provider, uploadId]
+    );
+  } catch (error) {
+    // Migration 008 is optional until the operator applies it.
+    if (!(error && typeof error === "object" && "code" in error && error.code === "42703")) throw error;
+    await db.query(
+      `UPDATE public.menu_uploads SET status = $1, extracted_json = $2 WHERE id = $3`,
+      ["extracted", JSON.stringify(menu), uploadId]
+    );
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -112,7 +140,7 @@ export async function POST(request: NextRequest) {
 
       // Re-extract
       retryStage = "ai";
-      const extracted = await extractMenuFromImage({
+    const extraction = await extractMenuFromImage({
         bytes: new Uint8Array(bytes),
         mimeType: upload.file_type,
         filename: upload.file_url.split("/").pop() || "retry.jpg",
@@ -120,12 +148,7 @@ export async function POST(request: NextRequest) {
       });
 
       // Update with new extraction
-      await db.query(
-        `UPDATE public.menu_uploads 
-         SET status = $1, extracted_json = $2
-         WHERE id = $3`,
-        ["extracted", JSON.stringify(extracted), uploadId]
-      );
+      await saveExtractedUpload(db, uploadId, extraction.menu, extraction.provider);
 
       // Generate presigned URL for preview
       const { getMenuFileUrl } = await import("@/lib/storage");
@@ -134,7 +157,10 @@ export async function POST(request: NextRequest) {
 
       return NextResponse.json({
         uploadId,
-        extracted,
+        extracted: extraction.menu,
+        provider: extraction.provider,
+        attempt: extraction.attempt,
+        attempts: extraction.attempts,
         signedUrl,
       });
     } catch (err) {
@@ -142,13 +168,15 @@ export async function POST(request: NextRequest) {
       const code = extractionErrorCode(err, retryStage);
       const safeError = sanitizedError(err);
       const detail = sanitizedErrorDetail(err);
-      console.error("[Menu Re-Extraction Error]", { uploadId, code, error: safeError });
+      const attempts = err instanceof MenuExtractionFailedError ? err.attempts : [];
+      const attemptSummary = formatProviderAttempts(attempts);
+      console.error("[Menu Re-Extraction Error]", { uploadId, code, attempts, error: safeError });
       
       await db.query(
         `UPDATE public.menu_uploads 
          SET status = $1, error = $2
          WHERE id = $3`,
-        ["failed", safeError.message, uploadId]
+        ["failed", attemptSummary || safeError.message, uploadId]
       );
       
       // Return user-friendly error (503) if all providers failed
@@ -156,7 +184,7 @@ export async function POST(request: NextRequest) {
           message.includes("unavailable") ||
           message.includes("busy")) {
         return NextResponse.json(
-          { error: "AI service is busy. Please retry in a minute.", code, detail },
+          { error: "AI service is busy. Please retry in a minute.", code, detail, attempts },
           { status: 503 }
         );
       }
@@ -231,7 +259,7 @@ export async function POST(request: NextRequest) {
 
     // Extract menu (with caching by hash)
     stage = "ai";
-    const extracted = await extractMenuFromImage({
+      const extraction = await extractMenuFromImage({
       bytes,
       mimeType: file.type,
       filename: safeName,
@@ -239,16 +267,14 @@ export async function POST(request: NextRequest) {
     });
 
     // Update upload status
-    await db.query(
-      `UPDATE public.menu_uploads 
-       SET status = $1, extracted_json = $2
-       WHERE id = $3`,
-      ["extracted", JSON.stringify(extracted), uploadId]
-    );
+    await saveExtractedUpload(db, uploadId!, extraction.menu, extraction.provider);
 
     return NextResponse.json({
       uploadId,
-      extracted,
+      extracted: extraction.menu,
+      provider: extraction.provider,
+      attempt: extraction.attempt,
+      attempts: extraction.attempts,
     });
   } catch (err) {
     const message =
@@ -256,9 +282,12 @@ export async function POST(request: NextRequest) {
     const code = extractionErrorCode(err, stage);
     const safeError = sanitizedError(err);
     const detail = sanitizedErrorDetail(err);
+    const attempts = err instanceof MenuExtractionFailedError ? err.attempts : [];
+    const attemptSummary = formatProviderAttempts(attempts);
     console.error("[Menu Extraction Error]", {
       uploadId,
       code,
+      attempts,
       error: safeError,
     });
     
@@ -267,7 +296,7 @@ export async function POST(request: NextRequest) {
         `UPDATE public.menu_uploads 
          SET status = $1, error = $2
          WHERE id = $3`,
-        ["failed", safeError.message, uploadId]
+        ["failed", attemptSummary || safeError.message, uploadId]
       );
     }
     
@@ -276,7 +305,7 @@ export async function POST(request: NextRequest) {
         message.includes("unavailable") ||
         message.includes("busy")) {
       return NextResponse.json(
-        { error: "AI service is busy. Please retry in a minute.", code, detail },
+        { error: "AI service is busy. Please retry in a minute.", code, detail, attempts },
         { status: 503 }
       );
     }
