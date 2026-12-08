@@ -842,17 +842,18 @@ export async function removeRestaurantImageAction(input: {
       previous = input.key ?? null;
     }
   }
-  if (previous) {
-    let key = previous;
+  const folder = input.field === "logo" ? "logos" : input.field === "cover" ? "covers" : "items";
+  const keysToDelete = new Set([previous, input.key].filter((value): value is string => Boolean(value)));
+  for (const value of keysToDelete) {
+    let key = value;
     try {
-      const url = new URL(previous);
+      const url = new URL(value);
       const marker = "/restaurant-assets/";
       const index = url.pathname.indexOf(marker);
       if (index >= 0) key = decodeURIComponent(url.pathname.slice(index + marker.length));
     } catch {
-      key = previous.replace(/^restaurant-assets\//, "");
+      key = value.replace(/^restaurant-assets\//, "");
     }
-    const folder = input.field === "logo" ? "logos" : input.field === "cover" ? "covers" : "items";
     if (key.startsWith(`${ctx.restaurant.id}/${folder}/`)) await deleteRestaurantImage(key);
   }
   await revalidateRestaurantCache(ctx.restaurant.id);
