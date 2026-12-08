@@ -35,6 +35,15 @@ export interface DevRestaurantRow extends Restaurant {
   draftCount: number;
 }
 
+type OwnerInvite = {
+  id: string;
+  slug: string;
+  email: string;
+  link: string;
+  whatsappLink: string;
+  mailtoLink: string;
+};
+
 export function DevRestaurantsClient({
   restaurants,
   totalTaps7d,
@@ -48,6 +57,7 @@ export function DevRestaurantsClient({
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("all");
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
+  const [ownerInvite, setOwnerInvite] = React.useState<OwnerInvite | null>(null);
 
   const [wizardOpen, setWizardOpen] = React.useState(false);
   const [name, setName] = React.useState("");
@@ -59,6 +69,58 @@ export function DevRestaurantsClient({
   const [status, setStatus] = React.useState<RestaurantStatus>("draft");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [storageCheckRunning, setStorageCheckRunning] = React.useState(false);
+  const [storageCheckResult, setStorageCheckResult] = React.useState<string | null>(null);
+  const [aiCheckRunning, setAiCheckRunning] = React.useState(false);
+  const [aiCheckResult, setAiCheckResult] = React.useState<string | null>(null);
+  const [aiMatrixRunning, setAiMatrixRunning] = React.useState(false);
+
+  async function runStorageCheck() {
+    setStorageCheckRunning(true);
+    setStorageCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/storage-check", { method: "POST" });
+      const result = await response.json();
+      setStorageCheckResult(JSON.stringify({
+        menuUploads: result.menuUploads,
+        restaurantAssets: result.restaurantAssets,
+        errorCode: result.errorCode,
+        storageEnv: result.storageEnv,
+      }, null, 2));
+    } catch {
+      setStorageCheckResult("Storage check request failed. Reload and try again.");
+    } finally {
+      setStorageCheckRunning(false);
+    }
+  }
+
+  async function runAiCheck() {
+    setAiCheckRunning(true);
+    setAiCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/ai-check", { cache: "no-store" });
+      const result = await response.json();
+      setAiCheckResult(JSON.stringify(result, null, 2));
+    } catch {
+      setAiCheckResult("AI check request failed. Reload and try again.");
+    } finally {
+      setAiCheckRunning(false);
+    }
+  }
+
+  async function runAiCandidateMatrix() {
+    setAiMatrixRunning(true);
+    setAiCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/ai-check", { method: "POST", cache: "no-store" });
+      const result = await response.json();
+      setAiCheckResult(JSON.stringify(result, null, 2));
+    } catch {
+      setAiCheckResult("AI candidate matrix request failed. Reload and try again.");
+    } finally {
+      setAiMatrixRunning(false);
+    }
+  }
 
   function handleNameChange(val: string) {
     setName(val);
@@ -81,6 +143,18 @@ export function DevRestaurantsClient({
         status,
       });
       setWizardOpen(false);
+      if ("inviteLink" in res && res.inviteLink && res.inviteEmail && res.whatsappLink && res.mailtoLink) {
+        setOwnerInvite({
+          id: res.id,
+          slug: res.slug,
+          email: res.inviteEmail,
+          link: res.inviteLink,
+          whatsappLink: res.whatsappLink,
+          mailtoLink: res.mailtoLink,
+        });
+        router.refresh();
+        return;
+      }
       router.push(`/dev/restaurants/${res.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create restaurant");
@@ -126,11 +200,74 @@ export function DevRestaurantsClient({
             Create tenants, digitize menus from photos/PDFs, and manage NFC slugs
           </p>
         </div>
-        <Button onClick={() => setWizardOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Restaurant Wizard
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={runAiCheck} disabled={aiCheckRunning}>
+            {aiCheckRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Run AI check
+          </Button>
+          <Button type="button" variant="outline" onClick={runAiCandidateMatrix} disabled={aiMatrixRunning}>
+            {aiMatrixRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Run candidate matrix
+          </Button>
+          <Button type="button" variant="outline" onClick={runStorageCheck} disabled={storageCheckRunning}>
+            {storageCheckRunning && <Loader2 className="h-4 w-4 animate-spin" />}
+            Run storage check
+          </Button>
+          <Button onClick={() => setWizardOpen(true)}>
+            <Plus className="h-4 w-4" />
+            New Restaurant Wizard
+          </Button>
+        </div>
       </div>
+      {storageCheckResult && <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">{storageCheckResult}</pre>}
+      {aiCheckResult && <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">{aiCheckResult}</pre>}
+
+      {ownerInvite && (
+        <section
+          role="status"
+          className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 dark:border-emerald-900 dark:bg-emerald-950/30"
+        >
+          <div>
+            <h2 className="font-semibold text-emerald-950 dark:text-emerald-100">
+              Owner invitation ready for {ownerInvite.email}
+            </h2>
+            <p className="text-sm text-emerald-900/80 dark:text-emerald-200">
+              This one-time link expires in 48 hours. Copy or send it now.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              readOnly
+              value={ownerInvite.link}
+              aria-label="Owner invitation link"
+              className="min-w-0 flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-sm text-zinc-900"
+            />
+            <Button type="button" onClick={() => navigator.clipboard.writeText(ownerInvite.link)}>
+              <Copy className="h-4 w-4" /> Copy invite
+            </Button>
+            <a
+              href={ownerInvite.whatsappLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white"
+            >
+              Share on WhatsApp
+            </a>
+            <a
+              href={ownerInvite.mailtoLink}
+              className="inline-flex items-center rounded-lg border border-emerald-400 px-4 py-2 text-sm font-medium text-emerald-950 dark:text-emerald-100"
+            >
+              Email invite
+            </a>
+            <Button type="button" variant="outline" onClick={() => router.push(`/dev/restaurants/${ownerInvite.id}`)}>
+              Open digitization studio
+            </Button>
+            <button type="button" onClick={() => setOwnerInvite(null)} className="px-2 text-sm underline">
+              Dismiss
+            </button>
+          </div>
+        </section>
+      )}
 
       {/* Global Metrics */}
       <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">

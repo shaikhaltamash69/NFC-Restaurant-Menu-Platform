@@ -1,0 +1,44 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nfc-restaurant-menu-platform",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "nfc-restaurant-menu-platform"
+    }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "4d5921e40a824bdbba52f34679cec325"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "NEXT_TAG_CACHE_D1",
+      "database_name": "nfc-restaurant-menu-cache",
+      "database_id": "f5b29962-c53b-4e00-956a-bc573343b46f"
+    }
+  ],
+  "vars": {
+    "NEXT_PUBLIC_APP_URL": "https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev",
+    "NEXTJS_ENV": "production",
+    "REQUIRE_VERIFIED_EMAIL": "false",
+    "GEMINI_MODEL": "gemini-3.5-flash",
+    "GEMINI_FALLBACK_MODELS": "gemini-3.1-flash-lite,gemini-3.8-flash",
+    "NEON_BRANCH": "",
+    "NEON_BRANCH_ID": "",
+    "AWS_REGION": "ap-southeast-1"
+  }
+}

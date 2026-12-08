@@ -98,7 +98,7 @@ async function provisionProfile(session: { user: { id: string; email?: string | 
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 

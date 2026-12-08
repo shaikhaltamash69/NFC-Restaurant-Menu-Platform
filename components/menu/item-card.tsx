@@ -6,6 +6,7 @@ import { Flame } from "lucide-react";
 import { DietBadge } from "./diet-badge";
 import { formatINR } from "@/lib/utils";
 import { computeItemPrice } from "@/lib/pricing";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type { MenuItem, Offer } from "@/types/database";
 
 type LangCode = "en" | "hi" | "mr";
@@ -190,7 +191,7 @@ export function ItemCard({
       >
         {item.image_url ? (
           <Image
-            src={item.image_url}
+            src={resolveAssetUrl(item.image_url)!}
             alt={getItemName()}
             fill
             sizes="(max-width: 640px) 96px, 112px"

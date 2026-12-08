@@ -66,7 +66,7 @@ export async function submitAccessRequest(_previous: AccessRequestResult, formDa
       await client.query("ROLLBACK");
       throw error;
     } finally {
-      client.release();
+      await client.release();
     }
   } catch (error) {
     const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "unknown";

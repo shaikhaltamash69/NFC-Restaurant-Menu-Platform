@@ -20,7 +20,7 @@
 
 | Component | Before | After | Improvement |
 |-----------|--------|-------|-------------|
-| **Gemini** | 2.5 Flash (outdated) | **2.0 Flash Exp** | Better OCR, faster |
+| **Gemini** | Previous Flash model | **2.0 Flash Exp** | Better OCR, faster |
 | **OpenAI** | gpt-4o-mini (basic) | **gpt-4o** (full) | 3x better accuracy |
 | **Claude** | ❌ Not supported | **3.5 Sonnet** ✅ | Best quality option added |
 | **Image Detail** | Standard | **High** | Better for small text |
@@ -134,8 +134,8 @@ Created 3 new guides:
 **File**: `lib/menu-extraction.ts`
 
 ```typescript
-// Before: Basic Gemini 2.5 Flash
-const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent`;
+// Before: a previous Gemini Flash model
+const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`;
 
 // After: Advanced Gemini 2.0 with tuning
 const model = "gemini-2.0-flash-exp";

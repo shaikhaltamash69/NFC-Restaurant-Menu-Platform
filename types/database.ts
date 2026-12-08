@@ -153,6 +153,7 @@ export interface MenuUpload {
   file_type: string;
   status: UploadStatus;
   extracted_json: unknown;
+  provider?: string | null;
   error: string | null;
   uploaded_by: string | null;
   created_at: string;

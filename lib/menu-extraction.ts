@@ -2,12 +2,68 @@ import "server-only";
 import { createHash } from "crypto";
 import { getDb } from "./db";
 import {
-  extractedMenuSchema,
+  mapExtractedJsonToReviewMenu,
   annotateConfidenceFlags,
   type ExtractedMenu,
 } from "./menu-schema";
 
-const EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
+export interface ProviderAttempt {
+  provider: string;
+  attempt: number;
+  outcome: string;
+  latencyMs: number;
+}
+
+export interface MenuExtractionResult {
+  menu: ExtractedMenu;
+  provider: string;
+  attempt: number;
+  attempts: ProviderAttempt[];
+}
+
+export class MenuExtractionFailedError extends Error {
+  constructor(readonly attempts: ProviderAttempt[]) {
+    super("All AI providers failed or are unavailable");
+    this.name = "MenuExtractionFailedError";
+  }
+}
+
+const unavailableGeminiUntil = new Map<string, number>();
+const unavailableGeminiReason = new Map<string, "http_404" | "http_5xx_timeout">();
+const GEMINI_NOT_FOUND_COOLDOWN_MS = 10 * 60 * 1000;
+const consecutiveTransientFailures = new Map<string, number>();
+const GEMINI_TRANSIENT_COOLDOWN_MS = 3 * 60 * 1000;
+
+class ProviderHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+    this.name = "ProviderHttpError";
+  }
+}
+
+class ProviderResponse {
+  constructor(readonly status: number, readonly data: unknown) {}
+}
+
+class ProviderResponseError extends Error {
+  constructor(readonly status: number, readonly outcome: string) {
+    super(outcome);
+    this.name = "ProviderResponseError";
+  }
+}
+
+function providerOutcome(error: unknown, responseStatus: number | null): string {
+  if (error instanceof ProviderHttpError) return `http_${error.status}`;
+  if (error instanceof ProviderResponseError) return `http_${error.status}_${error.outcome}`;
+  const statusPrefix = responseStatus === null ? "no_http_status" : `http_${responseStatus}`;
+  if (error instanceof Error && /timeout|abort/i.test(error.message)) return `${statusPrefix}_timeout`;
+  if (error instanceof SyntaxError) return `${statusPrefix}_invalid_json`;
+  if (error instanceof Error && "issues" in error) return `${statusPrefix}_schema_invalid`;
+  if (error instanceof TypeError) return `${statusPrefix}_network_error`;
+  return `${statusPrefix}_provider_error`;
+}
+
+export const MENU_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
 
 TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu image with MAXIMUM ACCURACY.
 
@@ -48,62 +104,17 @@ CRITICAL RULES:
 
 SCAN THE ENTIRE IMAGE. Return ONLY the JSON object. No explanations, no markdown.`;
 
-const TEXT_EXTRACTION_PROMPT = `You are an expert restaurant menu digitization AI specializing in Indian restaurants (all prices in INR ₹).
-
-TASK: Extract ALL categories, dishes, descriptions, prices, and variants from this menu TEXT with MAXIMUM ACCURACY.
-
-The text below was extracted from a PDF menu. Parse it and structure it into the JSON format.
-
-OUTPUT FORMAT (strict JSON only, no markdown, no code fences):
-{
-  "categories": [
-    {
-      "name": "Category Name",
-      "items": [
-        {
-          "name": "Dish Name",
-          "description": "Full description if visible, otherwise empty string",
-          "price": 250,
-          "diet": "veg" | "non_veg" | "egg" | "vegan",
-          "variants": [
-            { "label": "Half", "price": 160 },
-            { "label": "Full", "price": 280 }
-          ],
-          "confidence_notes": []
-        }
-      ]
-    }
-  ]
-}
-
-CRITICAL RULES:
-1. ACCURACY: Extract exact text. Don't hallucinate dish names or prices.
-2. PRICES: Extract exact prices. If a price is illegible/missing, set to 0 and add "Missing price - needs manual review" to confidence_notes.
-3. VARIANTS: If multiple sizes exist, create variant objects with their prices.
-4. DIET TYPE: Determine from dish name, keywords, or ingredients.
-5. DESCRIPTIONS: Extract ingredient lists, cooking methods, or any descriptive text under dish names.
-6. CATEGORIES: Group dishes under correct section headers.
-
-Return ONLY the JSON object. No explanations, no markdown.
-
-MENU TEXT:
----
-{{MENU_TEXT}}
----`;
-
-/**
- * Extract text from PDF buffer using pdf-parse v2 API
- */
-async function extractTextFromPdf(bytes: Uint8Array): Promise<string> {
-  try {
-    const { PDFParse } = await import("pdf-parse");
-    const parser = new PDFParse({ data: Buffer.from(bytes) });
-    const result = await parser.getText();
-    await parser.destroy();
-    return result.text.trim();
-  } catch (error) {
-    throw new Error(`PDF text extraction failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-  }
+export function getGeminiGenerationConfig(model: string) {
+  return {
+    responseMimeType: "application/json",
+    // Gemini 3.5 deprecates sampling controls; omitting them avoids 400s and
+    // follows Google's current model-specific generateContent guidance.
+    ...( /^gemini-3\.(?:8|7)-/i.test(model)
+      ? { thinkingConfig: { thinkingLevel: "LOW" } }
+      : /^gemini-3\./i.test(model)
+        ? { thinkingConfig: { thinkingLevel: "MINIMAL" } }
+        : {}),
+  };
 }
 
 /**
@@ -146,24 +157,34 @@ async function checkExtractionCache(
  */
 async function attemptExtraction(
   providerName: string,
-  extractFn: () => Promise<unknown>,
-  maxAttempts: number = 2
-): Promise<{ success: true; data: unknown } | { success: false; error: string }> {
+  extractFn: (signal: AbortSignal) => Promise<unknown>,
+  options: { maxAttempts?: number; timeoutMs: number; deadline: number; signal?: AbortSignal }
+): Promise<
+  | { success: true; data: ExtractedMenu; provider: string; attempt: number; attempts: ProviderAttempt[] }
+  | { success: false; attempts: ProviderAttempt[] }
+> {
+  const attempts: ProviderAttempt[] = [];
+  const maxAttempts = options.maxAttempts ?? 2;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let responseStatus: number | null = null;
+    const started = Date.now();
     try {
+      if (options.signal?.aborted) throw new Error("Request aborted");
+      const remaining = options.deadline - Date.now();
+      if (remaining <= 0) throw new Error("Overall extraction timeout");
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 25000);
-      
-      const data = await Promise.race([
-        extractFn(),
-        new Promise((_, reject) => {
-          controller.signal.addEventListener("abort", () =>
-            reject(new Error("Request timeout after 25s"))
-          );
-        }),
-      ]);
-      
-      clearTimeout(timeoutId);
+      const timeoutId = setTimeout(() => controller.abort(), Math.min(options.timeoutMs, remaining));
+      const forwardAbort = () => controller.abort();
+      options.signal?.addEventListener("abort", forwardAbort, { once: true });
+      let response: unknown;
+      try {
+        response = await extractFn(controller.signal);
+      } finally {
+        clearTimeout(timeoutId);
+        options.signal?.removeEventListener("abort", forwardAbort);
+      }
+      const data = response instanceof ProviderResponse ? response.data : response;
+      responseStatus = response instanceof ProviderResponse ? response.status : null;
       
       // Strip ```json fences if present
       let cleaned = typeof data === "string" ? data : JSON.stringify(data);
@@ -171,32 +192,41 @@ async function attemptExtraction(
       
       // Parse and validate
       const parsed = JSON.parse(cleaned);
-      const validated = extractedMenuSchema.parse(parsed);
+      const validated = mapExtractedJsonToReviewMenu(parsed);
       
-      console.log(`[Menu Extraction] ✓ ${providerName} succeeded (attempt ${attempt}/${maxAttempts})`);
-      return { success: true, data: validated };
+      attempts.push({ provider: providerName, attempt, outcome: responseStatus === null ? "no_http_status_success" : `http_${responseStatus}_success`, latencyMs: Date.now() - started });
+      console.info("[Menu Extraction] provider attempt", attempts.at(-1));
+      return { success: true, data: validated, provider: providerName, attempt, attempts };
       
     } catch (error: any) {
-      const statusMatch = error.message?.match(/\((\d{3})\)/);
-      const status = statusMatch ? parseInt(statusMatch[1]) : 0;
+      const status = error instanceof ProviderHttpError ? error.status : 0;
+      const outcome = providerOutcome(error, responseStatus);
+      attempts.push({ provider: providerName, attempt, outcome, latencyMs: Date.now() - started });
       
-      // Retry on 429, 500, 503, or timeout
-      const shouldRetry = [429, 500, 503].includes(status) || 
-                         error.message?.includes("timeout");
+      // Only retry transient provider throttling and overload responses.
+      const shouldRetry = [429, 503].includes(status);
+      if (options.signal?.aborted) throw error;
       
       if (shouldRetry && attempt < maxAttempts) {
-        const backoff = attempt === 1 ? 800 : 1600;
-        console.log(`[Menu Extraction] ${providerName} error (${error.message?.slice(0, 100)}), retrying in ${backoff}ms...`);
-        await new Promise(resolve => setTimeout(resolve, backoff));
+        const backoff = 700;
+        console.info("[Menu Extraction] provider retry", { provider: providerName, attempt, outcome, backoffMs: backoff });
+        await new Promise<void>((resolve, reject) => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const cleanup = () => options.signal?.removeEventListener("abort", onAbort);
+          const onAbort = () => { if (timer) clearTimeout(timer); cleanup(); reject(new Error("Request aborted")); };
+          if (options.signal?.aborted) return onAbort();
+          options.signal?.addEventListener("abort", onAbort, { once: true });
+          timer = setTimeout(() => { cleanup(); resolve(); }, backoff);
+        });
         continue;
       }
       
       // Don't retry on other 4xx errors - skip to next provider
-      return { success: false, error: error.message || String(error) };
+      return { success: false, attempts };
     }
   }
-  
-  return { success: false, error: "Max attempts exceeded" };
+
+  return { success: false, attempts };
 }
 
 /**
@@ -205,7 +235,8 @@ async function attemptExtraction(
 async function extractWithGemini(
   base64Data: string,
   mimeType: string,
-  model: string
+  model: string,
+  signal: AbortSignal
 ): Promise<unknown> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
@@ -218,82 +249,35 @@ async function extractWithGemini(
       "Content-Type": "application/json",
       "x-goog-api-key": apiKey,
     },
+    signal,
     body: JSON.stringify({
       contents: [
         {
           parts: [
-            { text: EXTRACTION_PROMPT },
+            { text: MENU_EXTRACTION_PROMPT },
             { inline_data: { mime_type: mimeType, data: base64Data } },
           ],
         },
       ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-        topP: 0.95,
-        topK: 40,
-      },
+      generationConfig: getGeminiGenerationConfig(model),
     }),
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini error (${res.status}): ${errText.slice(0, 200)}`);
+    throw new ProviderHttpError(res.status);
   }
 
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
-  
-  const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  if (!text) throw new Error("Gemini returned empty response");
-  
-  return JSON.parse(text);
-}
-
-/**
- * Extract using Gemini text-only mode
- */
-async function extractWithGeminiText(
-  menuText: string,
-  model: string
-): Promise<unknown> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error("GEMINI_API_KEY not configured");
-
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-  const prompt = TEXT_EXTRACTION_PROMPT.replace('{{MENU_TEXT}}', menuText);
-  
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
-    },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.1,
-        topP: 0.95,
-        topK: 40,
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini text error (${res.status}): ${errText.slice(0, 200)}`);
+  let json: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  try {
+    json = await res.json() as typeof json;
+  } catch {
+    throw new ProviderResponseError(res.status, "invalid_json");
   }
-
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
   
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  if (!text) throw new Error("Gemini returned empty response");
+  if (!text) throw new ProviderResponseError(res.status, "empty_response");
   
-  return JSON.parse(text);
+  return new ProviderResponse(res.status, text);
 }
 
 /**
@@ -301,7 +285,8 @@ async function extractWithGeminiText(
  */
 async function extractWithGroq(
   base64Data: string,
-  mimeType: string
+  mimeType: string,
+  signal: AbortSignal
 ): Promise<unknown> {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error("GROQ_API_KEY not configured");
@@ -312,6 +297,7 @@ async function extractWithGroq(
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
     },
+    signal,
     body: JSON.stringify({
       model: "qwen/qwen3.8-27b",
       response_format: { type: "json_object" },
@@ -319,7 +305,7 @@ async function extractWithGroq(
         {
           role: "user",
           content: [
-            { type: "text", text: EXTRACTION_PROMPT },
+            { type: "text", text: MENU_EXTRACTION_PROMPT },
             {
               type: "image_url",
               image_url: { url: `data:${mimeType};base64,${base64Data}` },
@@ -329,22 +315,83 @@ async function extractWithGroq(
       ],
       temperature: 0.1,
       max_completion_tokens: 16384,
+      reasoning_effort: "none",
     }),
   });
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Groq error (${res.status}): ${errText.slice(0, 300)}`);
+    throw new ProviderHttpError(res.status);
   }
 
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
+  let json: { choices?: Array<{ message?: { content?: string } }> };
+  try {
+    json = await res.json() as typeof json;
+  } catch {
+    throw new ProviderResponseError(res.status, "invalid_json");
+  }
   
   const text = json.choices?.[0]?.message?.content ?? "";
-  if (!text) throw new Error("Groq returned empty response");
+  if (!text) throw new ProviderResponseError(res.status, "empty_response");
   
-  return JSON.parse(text);
+  return new ProviderResponse(res.status, text);
+}
+
+/** Run one isolated provider request for the developer benchmark; never persists its result. */
+export async function benchmarkMenuWithProvider(input: {
+  bytes: Uint8Array;
+  base64Data?: string;
+  mimeType: string;
+  model: string;
+  provider: "gemini" | "groq";
+  timeoutMs?: number;
+}) {
+  const timeoutMs = input.timeoutMs ?? 40_000;
+  if (input.provider === "groq" && input.mimeType === "application/pdf") {
+    return {
+      model: input.model,
+      status: null,
+      latencyMs: 0,
+      outcome: "unsupported_pdf",
+      itemCount: null,
+      categoryCount: null,
+      unpricedItems: null,
+    };
+  }
+
+  const started = Date.now();
+  const deadline = started + timeoutMs;
+  const base64Data = input.base64Data ?? Buffer.from(input.bytes).toString("base64");
+  const result = await attemptExtraction(
+    input.model,
+    (signal) => input.provider === "gemini"
+      ? extractWithGemini(base64Data, input.mimeType, input.model, signal)
+      : extractWithGroq(base64Data, input.mimeType, signal),
+    { maxAttempts: 1, timeoutMs, deadline }
+  );
+  const attempt = result.attempts[0];
+  const statusMatch = attempt?.outcome.match(/http_(\d{3})/);
+  if (!result.success) {
+    return {
+      model: input.model,
+      status: statusMatch ? Number(statusMatch[1]) : null,
+      latencyMs: attempt?.latencyMs ?? Date.now() - started,
+      outcome: attempt?.outcome ?? "request_not_run",
+      itemCount: null,
+      categoryCount: null,
+      unpricedItems: null,
+    };
+  }
+
+  const items = result.data.categories.flatMap((category) => category.items);
+  return {
+    model: input.model,
+    status: statusMatch ? Number(statusMatch[1]) : null,
+    latencyMs: attempt?.latencyMs ?? Date.now() - started,
+    outcome: attempt?.outcome ?? "success",
+    itemCount: items.length,
+    categoryCount: result.data.categories.length,
+    unpricedItems: items.filter((item) => item.price === null || item.price === 0).length,
+  };
 }
 
 /**
@@ -391,139 +438,117 @@ export async function extractMenuFromImage(input: {
   mimeType: string;
   filename: string;
   restaurantId?: string;
-}): Promise<ExtractedMenu> {
+  signal?: AbortSignal;
+}): Promise<MenuExtractionResult> {
   // Check cache first if restaurant ID provided
   if (input.restaurantId) {
     const fileHash = computeFileHash(input.bytes);
     const cached = await checkExtractionCache(fileHash, input.restaurantId);
     if (cached) {
-      return cached;
+      return { menu: annotateConfidenceFlags(cached), provider: "cache", attempt: 0, attempts: [] };
     }
   }
   
-  // Handle PDFs: extract text first, then use text-only models if sufficient
-  if (input.mimeType === "application/pdf") {
-    console.log("[Menu Extraction] PDF detected, extracting text...");
-    const menuText = await extractTextFromPdf(input.bytes);
-    
-    // If text is sufficient (>50 chars), use text-only extraction
-    if (menuText && menuText.length >= 50) {
-      console.log(`[Menu Extraction] Extracted ${menuText.length} characters from PDF`);
-      
-      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
-      
-      // Try Gemini primary (text)
-      if (process.env.GEMINI_API_KEY) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiPrimary} (text)`,
-          () => extractWithGeminiText(menuText, geminiPrimary)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Gemini fallback (text)
-      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiFallback} (text)`,
-          () => extractWithGeminiText(menuText, geminiFallback)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-    } else {
-      // PDF has insufficient text - treat as image-based PDF
-      console.log("[Menu Extraction] PDF text insufficient (<50 chars), treating as image PDF");
-      const base64Data = Buffer.from(input.bytes).toString("base64");
-      
-      const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-      const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
-      
-      // Try Gemini primary (vision with PDF)
-      if (process.env.GEMINI_API_KEY) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiPrimary} (PDF vision)`,
-          () => extractWithGemini(base64Data, "application/pdf", geminiPrimary)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Gemini fallback (vision with PDF)
-      if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-        const result = await attemptExtraction(
-          `Gemini ${geminiFallback} (PDF vision)`,
-          () => extractWithGemini(base64Data, "application/pdf", geminiFallback)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // Try Groq (vision)
-      if (process.env.GROQ_API_KEY) {
-        const result = await attemptExtraction(
-          "Groq qwen/qwen3.8-27b",
-          () => extractWithGroq(base64Data, input.mimeType)
-        );
-        if (result.success) {
-          return annotateConfidenceFlags(result.data as ExtractedMenu);
-        }
-      }
-      
-      // All providers failed
-      throw new Error("All AI providers failed or are unavailable");
-    }
-  }
-  
-  // Handle images: vision models only
+  // PDFs are sent directly to Gemini as inline data; no local PDF parser is bundled.
   const base64Data = Buffer.from(input.bytes).toString("base64");
-  const geminiPrimary = process.env.GEMINI_MODEL || "gemini-2.5-flash";
-  const geminiFallback = process.env.GEMINI_FALLBACK_MODEL || "gemini-2.5-flash-lite";
+  const deadline = Date.now() + 55_000;
+  const geminiPrimary = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash";
+  const geminiFallbacks = (process.env.GEMINI_FALLBACK_MODELS || process.env.GEMINI_FALLBACK_MODEL || "")
+    .split(",").map((model) => model.trim()).filter((model) => model && model !== geminiPrimary);
+  const safeGeminiLabel = (model: string) => /^gemini-[a-z0-9.-]{1,64}$/i.test(model) ? model : "gemini-custom";
+  const attempts: ProviderAttempt[] = [];
+
+  async function tryGemini(model: string) {
+    const label = safeGeminiLabel(model);
+    const unavailableUntil = unavailableGeminiUntil.get(model) ?? 0;
+    if (unavailableUntil > Date.now()) {
+      const isNotFound = unavailableGeminiReason.get(model) === "http_404";
+      const skipped: ProviderAttempt = {
+        provider: label,
+        attempt: 0,
+        outcome: isNotFound ? "http_404_cached" : "http_5xx_timeout_cached",
+        latencyMs: 0,
+      };
+      attempts.push(skipped);
+      console.info("[Menu Extraction] provider skipped", { ...skipped, code: "MODEL_UNAVAILABLE_10M" });
+      return null;
+    }
+
+    const result = await attemptExtraction(
+      label,
+      (signal) => extractWithGemini(base64Data, input.mimeType, model, signal),
+      { timeoutMs: 20_000, deadline, signal: input.signal }
+    );
+    attempts.push(...result.attempts);
+    if (result.attempts.some((entry) => entry.outcome === "http_404")) {
+      unavailableGeminiUntil.set(model, Date.now() + GEMINI_NOT_FOUND_COOLDOWN_MS);
+      unavailableGeminiReason.set(model, "http_404");
+      consecutiveTransientFailures.delete(model);
+      console.warn("[Menu Extraction] model marked unavailable", {
+        provider: label,
+        code: "http_404",
+        cooldownSeconds: 600,
+      });
+    } else {
+      for (const entry of result.attempts) {
+        const transientFailure = /^http_5\d\d(?:_|$)/.test(entry.outcome) || /_timeout$/.test(entry.outcome);
+        const failures = transientFailure ? (consecutiveTransientFailures.get(model) ?? 0) + 1 : 0;
+        if (transientFailure) consecutiveTransientFailures.set(model, failures);
+        else consecutiveTransientFailures.delete(model);
+        if (failures >= 2) {
+          unavailableGeminiUntil.set(model, Date.now() + GEMINI_TRANSIENT_COOLDOWN_MS);
+          unavailableGeminiReason.set(model, "http_5xx_timeout");
+          consecutiveTransientFailures.delete(model);
+          console.warn("[Menu Extraction] model temporarily unavailable", {
+            provider: label,
+            code: "TRANSIENT_FAILURES_2",
+            cooldownSeconds: 180,
+          });
+        }
+      }
+      if (result.success) {
+        unavailableGeminiUntil.delete(model);
+        unavailableGeminiReason.delete(model);
+        consecutiveTransientFailures.delete(model);
+      }
+    }
+    return result.success
+      ? { menu: result.data, provider: result.provider, attempt: result.attempt }
+      : null;
+  }
   
   // Try Gemini primary (vision)
   if (process.env.GEMINI_API_KEY) {
-    const result = await attemptExtraction(
-      `Gemini ${geminiPrimary}`,
-      () => extractWithGemini(base64Data, input.mimeType, geminiPrimary)
-    );
-    if (result.success) {
-      return annotateConfidenceFlags(result.data as ExtractedMenu);
-    }
+    const result = await tryGemini(geminiPrimary);
+    if (result) return { ...result, attempts };
   }
   
-  // Try Gemini fallback (vision)
-  if (process.env.GEMINI_API_KEY && geminiFallback !== geminiPrimary) {
-    const result = await attemptExtraction(
-      `Gemini ${geminiFallback}`,
-      () => extractWithGemini(base64Data, input.mimeType, geminiFallback)
-    );
-    if (result.success) {
-      return annotateConfidenceFlags(result.data as ExtractedMenu);
+  // Try configured Gemini fallbacks in order (vision).
+  if (process.env.GEMINI_API_KEY) {
+    for (const model of geminiFallbacks) {
+      const result = await tryGemini(model);
+      if (result) return { ...result, attempts };
+      if (input.signal?.aborted || Date.now() >= deadline) break;
     }
   }
   
   // Try Groq (vision)
-  if (process.env.GROQ_API_KEY) {
+  if (input.mimeType !== "application/pdf" && process.env.GROQ_API_KEY) {
     const result = await attemptExtraction(
-      "Groq qwen/qwen3.8-27b",
-      () => extractWithGroq(base64Data, input.mimeType)
+      "qwen/qwen3.8-27b",
+      (signal) => extractWithGroq(base64Data, input.mimeType, signal),
+      { timeoutMs: 30_000, deadline, signal: input.signal }
     );
-    if (result.success) {
-      return annotateConfidenceFlags(result.data as ExtractedMenu);
-    }
+    attempts.push(...result.attempts);
+    if (result.success) return { menu: result.data, provider: result.provider, attempt: result.attempt, attempts };
   }
   
   // All providers failed - check if mock is allowed
   if (process.env.AI_PROVIDER === "mock" && process.env.NODE_ENV !== "production") {
     console.log("[Menu Extraction] All providers failed, using mock data");
-    return getMockExtractedMenu(input.filename);
+    return { menu: getMockExtractedMenu(input.filename), provider: "mock", attempt: 1, attempts };
   }
   
   // No providers available or all failed
-  throw new Error("All AI providers failed or are unavailable");
+  throw new MenuExtractionFailedError(attempts);
 }

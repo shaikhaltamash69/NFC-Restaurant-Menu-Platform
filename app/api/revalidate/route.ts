@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidatePath, updateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { z } from "zod";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
@@ -65,10 +65,10 @@ export async function POST(request: NextRequest) {
   }
   
   if (restaurantId) {
-    updateTag(`menu-${restaurantId}`);
+    revalidateTag(`menu-${restaurantId}`, { expire: 0 });
   }
   if (slug) {
-    updateTag(`menu-slug-${slug}`);
+    revalidateTag(`menu-slug-${slug}`, { expire: 0 });
     revalidatePath(`/r/${slug}`);
   }
 

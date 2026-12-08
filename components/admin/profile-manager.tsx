@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   removeStaffMemberAction,
+  removeRestaurantImageAction,
   updateRestaurantProfileAction,
 } from "@/app/actions/admin";
 import { createStaffInviteAction, refreshStaffInviteLinkAction, revokeStaffInviteAction } from "@/app/actions/access";
@@ -23,7 +24,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { uploadRestaurantImage } from "@/lib/image-upload";
+import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type {
   AuditLog,
   Restaurant,
@@ -96,6 +98,8 @@ export function ProfileManager({
   const [uploading, setUploading] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [uploadErrorCode, setUploadErrorCode] = React.useState<string | null>(null);
+  const [uploadErrorDetail, setUploadErrorDetail] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [showPreview, setShowPreview] = React.useState(false);
 
@@ -105,12 +109,37 @@ export function ProfileManager({
   ) {
     setUploading(true);
     setError(null);
+    setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     try {
       const url = await uploadRestaurantImage(restaurant.id, kind, file);
       if (kind === "logos") setLogoUrl(url);
       else setCoverUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+      setUploadErrorCode(err instanceof ImageUploadError ? err.code : null);
+      setUploadErrorDetail(err instanceof ImageUploadError ? err.detail ?? null : null);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemoveImage(kind: "logos" | "covers") {
+    setUploading(true);
+    setError(null);
+    setUploadErrorCode(null);
+    setUploadErrorDetail(null);
+    try {
+      const currentKey = kind === "logos" ? logoUrl : coverUrl;
+      await removeRestaurantImageAction({
+        field: kind === "logos" ? "logo" : "cover",
+        key: currentKey ?? undefined,
+      });
+      if (kind === "logos") setLogoUrl(null);
+      else setCoverUrl(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove image.");
     } finally {
       setUploading(false);
     }
@@ -121,6 +150,8 @@ export function ProfileManager({
     setSaving(true);
     setMsg(null);
     setError(null);
+    setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     setFieldErrors({});
     try {
       const result = await updateRestaurantProfileAction({
@@ -256,6 +287,8 @@ export function ProfileManager({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
+          {uploadErrorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {uploadErrorCode}</p>}
+          {uploadErrorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{uploadErrorDetail}</p>}
         </div>
       )}
       {msg && (
@@ -278,23 +311,25 @@ export function ProfileManager({
                 <div className="flex items-center gap-3">
                   {logoUrl && (
                     <div className="relative h-14 w-14 rounded-xl overflow-hidden border">
-                      <Image src={logoUrl} alt="Logo" fill sizes="56px" className="object-cover" />
+                      <Image src={resolveAssetUrl(logoUrl)!} alt="Logo" fill sizes="56px" className="object-cover" />
                     </div>
                   )}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
-                    <ImagePlus className="h-4 w-4" />
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Logo"}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      disabled={isStaffOnly}
+                      disabled={isStaffOnly || uploading}
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
                         if (f) handleUpload("logos", f);
                       }}
                     />
                   </label>
+                  {logoUrl && <Button type="button" variant="ghost" disabled={uploading || isStaffOnly} onClick={() => handleRemoveImage("logos")}>Remove image</Button>}
                 </div>
               </div>
 
@@ -304,23 +339,25 @@ export function ProfileManager({
                 <div className="flex items-center gap-3">
                   {coverUrl && (
                     <div className="relative h-14 w-24 rounded-xl overflow-hidden border">
-                      <Image src={coverUrl} alt="Cover" fill sizes="96px" className="object-cover" />
+                      <Image src={resolveAssetUrl(coverUrl)!} alt="Cover" fill sizes="96px" className="object-cover" />
                     </div>
                   )}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
-                    <ImagePlus className="h-4 w-4" />
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Cover"}</span>
                     <input
                       type="file"
                       accept="image/*"
-                      disabled={isStaffOnly}
+                      disabled={isStaffOnly || uploading}
                       className="hidden"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
+                        e.currentTarget.value = "";
                         if (f) handleUpload("covers", f);
                       }}
                     />
                   </label>
+                  {coverUrl && <Button type="button" variant="ghost" disabled={uploading || isStaffOnly} onClick={() => handleRemoveImage("covers")}>Remove image</Button>}
                 </div>
               </div>
             </div>
@@ -483,7 +520,7 @@ export function ProfileManager({
                   id="rest-maps"
                   disabled={isStaffOnly}
                   value={googleMapsUrl}
-                  onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                  onChange={(e) => { setGoogleMapsUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, googleMapsUrl: "" })); }}
                   className={fieldErrors.googleMapsUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.googleMapsUrl && (
@@ -496,7 +533,8 @@ export function ProfileManager({
                   id="rest-ig"
                   disabled={isStaffOnly}
                   value={instagramUrl}
-                  onChange={(e) => setInstagramUrl(e.target.value)}
+                  placeholder="@username or instagram.com/username"
+                  onChange={(e) => { setInstagramUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, instagramUrl: "" })); }}
                   className={fieldErrors.instagramUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.instagramUrl && (
@@ -509,7 +547,7 @@ export function ProfileManager({
                   id="rest-web"
                   disabled={isStaffOnly}
                   value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  onChange={(e) => { setWebsiteUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, websiteUrl: "" })); }}
                   className={fieldErrors.websiteUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.websiteUrl && (

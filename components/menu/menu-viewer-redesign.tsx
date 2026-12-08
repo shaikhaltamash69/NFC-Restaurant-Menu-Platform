@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { MapPin, Phone, Globe } from "lucide-react";
+import { BrandIcon, type BrandIconName } from "@/components/icons/brand-icons";
 import { MenuHeader } from "./menu-header";
 import { FilterBar } from "./filter-bar";
 import { CategoryNav } from "./category-nav";
@@ -16,6 +16,8 @@ import { useMenuFilters } from "./use-menu-filters";
 import { getStickyOffsetPx, useScrollSpy } from "./use-scroll-spy";
 import { isOfferActiveAt } from "@/lib/pricing";
 import { toDisplayCase } from "@/lib/utils";
+import { getRestaurantLinks } from "@/lib/menu-links";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type {
   Category,
   MenuItem,
@@ -35,6 +37,9 @@ export function MenuViewerRedesign({
   isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
+  const contactLinks = getRestaurantLinks(restaurant);
+  const openingHours = Object.values(restaurant.opening_hours ?? {}).filter(Boolean);
+  const compactLinkLabel = (label: string) => label === "Directions" ? "Map" : label === "Website" ? "Site" : label;
 
   const [now, setNow] = React.useState<Date>(() => new Date());
   const [lang, setLang] = React.useState<LangCode>("en");
@@ -335,7 +340,7 @@ export function MenuViewerRedesign({
         {restaurant.cover_url ? (
           <div className="relative h-32 sm:h-48 lg:h-72 w-full overflow-hidden">
             <Image
-              src={restaurant.cover_url}
+              src={resolveAssetUrl(restaurant.cover_url)!}
               alt=""
               fill
               priority
@@ -359,7 +364,7 @@ export function MenuViewerRedesign({
               {restaurant.logo_url ? (
                 <div className="relative w-full h-full">
                   <Image
-                    src={restaurant.logo_url}
+                    src={resolveAssetUrl(restaurant.logo_url)!}
                     alt=""
                     fill
                     sizes="80px"
@@ -368,8 +373,8 @@ export function MenuViewerRedesign({
                 </div>
               ) : (
                 <div
-                  className="w-full h-full flex items-center justify-center text-2xl font-bold"
-                  style={{ color: primaryColor }}
+                  className="flex h-full w-full items-center justify-center rounded-lg text-2xl font-bold"
+                  style={{ color: primaryColor, backgroundColor: `${primaryColor}18` }}
                 >
                   {restaurant.name.charAt(0).toUpperCase()}
                 </div>
@@ -397,38 +402,20 @@ export function MenuViewerRedesign({
 
             {/* Info chips on right side on desktop */}
             <div className="flex flex-wrap gap-2 lg:shrink-0">
-              {restaurant.address && (
+              {contactLinks.map((link) => (
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(restaurant.address)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
-                  title={restaurant.address}
+                  key={link.label}
+                  href={link.href}
+                  aria-label={`${link.label} ${restaurant.name}`}
+                  target={link.external ? "_blank" : undefined}
+                  rel={link.external ? "noopener noreferrer" : undefined}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-xs hover:bg-surface-2 transition-colors"
                 >
-                  <MapPin className="h-3.5 w-3.5" />
-                  <span className="max-w-[200px] truncate">{restaurant.address}</span>
+                  <BrandIcon name={link.label as BrandIconName} />
+                  <span className="sm:hidden">{compactLinkLabel(link.label)}</span>
+                  <span className="hidden sm:inline">{link.label}</span>
                 </a>
-              )}
-              {restaurant.phone && (
-                <a
-                  href={`tel:${restaurant.phone}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
-                >
-                  <Phone className="h-3.5 w-3.5" />
-                  Call
-                </a>
-              )}
-              {restaurant.website_url && (
-                <a
-                  href={restaurant.website_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-surface text-xs hover:bg-surface-2 transition-colors"
-                >
-                  <Globe className="h-3.5 w-3.5" />
-                  Website
-                </a>
-              )}
+              ))}
             </div>
           </div>
         </div>
@@ -582,8 +569,29 @@ export function MenuViewerRedesign({
 
       {/* Footer */}
       <footer className="border-t border-border bg-surface mt-12">
-        <div className={`${container} py-6 text-center text-xs text-text-muted`}>
-          <p>Powered by TapMenu</p>
+        <div className={`${container} space-y-4 py-8 text-sm text-text-muted`}>
+          <div className="space-y-3">
+            <h2 className="font-semibold text-text">Find us</h2>
+            {restaurant.address && <p>{restaurant.address}{restaurant.city ? `, ${restaurant.city}` : ""}</p>}
+            <div className="flex flex-wrap gap-2">
+              {contactLinks.map((link) => (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  aria-label={`${link.label} ${restaurant.name}`}
+                  target={link.external ? "_blank" : undefined}
+                  rel={link.external ? "noopener noreferrer" : undefined}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 hover:bg-surface-2"
+                >
+                  <BrandIcon name={link.label as BrandIconName} />
+                  <span className="sm:hidden">{compactLinkLabel(link.label)}</span>
+                  <span className="hidden sm:inline">{link.label}</span>
+                </a>
+              ))}
+            </div>
+            {openingHours.length > 0 && <div><h3 className="font-medium text-text">Opening hours</h3><ul>{openingHours.map((hours, i) => <li key={`${i}-${hours}`}>{hours}</li>)}</ul></div>}
+          </div>
+          <p className="border-t border-border pt-4 text-center text-xs">Powered by TapMenu</p>
         </div>
       </footer>
 

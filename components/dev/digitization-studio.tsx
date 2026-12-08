@@ -29,8 +29,15 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { parseMenuCsv, type ExtractedMenu } from "@/lib/menu-schema";
+import { compressImage } from "@/lib/client-image";
 import { cn } from "@/lib/utils";
 import type { DietType, MenuItem, MenuUpload, Restaurant } from "@/types/database";
+
+function formatAttemptDiagnostic(attempts?: Array<{ provider: string; attempt: number; outcome: string; latencyMs?: number }>) {
+  return attempts?.length
+    ? attempts.map(({ provider, attempt, outcome, latencyMs }) => `${provider}#${attempt} ${outcome}${typeof latencyMs === "number" ? ` ${latencyMs}ms` : ""}`).join(", ")
+    : null;
+}
 
 export function DigitizationStudio({
   restaurant,
@@ -50,6 +57,7 @@ export function DigitizationStudio({
   const [previewMime, setPreviewMime] = React.useState<string>("image/jpeg");
   const [uploadId, setUploadId] = React.useState<string | null>(null);
   const [extracted, setExtracted] = React.useState<ExtractedMenu | null>(null);
+  const [extractionSources, setExtractionSources] = React.useState<Array<{ provider: string; attempt: number }>>([]);
 
   const [csvText, setCsvText] = React.useState(
     `category,name,description,price,diet\nStarters,"Crispy Corn","Tossed with pepper & herbs",220,veg\nMains,"Butter Chicken","Smoked tandoori chicken in makhani",440,non_veg`
@@ -57,96 +65,66 @@ export function DigitizationStudio({
 
   const [slugInput, setSlugInput] = React.useState(restaurant.slug);
   const [extracting, setExtracting] = React.useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
+  const extractionController = React.useRef<AbortController | null>(null);
+  const [benchmarkingUploadId, setBenchmarkingUploadId] = React.useState<string | null>(null);
+  const [benchmarkResult, setBenchmarkResult] = React.useState<{ uploadId: string; text: string } | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [errorCode, setErrorCode] = React.useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = React.useState<string | null>(null);
+  const [attemptDiagnostic, setAttemptDiagnostic] = React.useState<string | null>(null);
 
   const existingNames = React.useMemo(
     () => new Set(existingItems.map((i) => i.name.trim().toLowerCase())),
     [existingItems]
   );
 
-  /**
-   * Compress image to max 1600px longest side, JPEG quality 0.8
-   */
-  async function compressImage(file: File): Promise<File> {
-    // Don't compress PDFs or non-images
-    if (!file.type.startsWith("image/")) {
-      return file;
+  React.useEffect(() => {
+    if (!extracting) return;
+    const timer = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [extracting]);
+
+  async function benchmarkUpload(uploadId: string) {
+    setBenchmarkingUploadId(uploadId);
+    setBenchmarkResult(null);
+    try {
+      const response = await fetch("/api/dev/benchmark-upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ restaurantId: restaurant.id, uploadId }),
+      });
+      const result = await response.json() as { error?: string; benchmarks?: unknown[]; remainingThisHour?: number };
+      if (!response.ok) throw new Error(result.error || "Benchmark failed");
+      setBenchmarkResult({
+        uploadId,
+        text: JSON.stringify({ benchmarks: result.benchmarks, remainingThisHour: result.remainingThisHour }, null, 2),
+      });
+    } catch (err) {
+      setBenchmarkResult({ uploadId, text: err instanceof Error ? err.message : "Benchmark request failed" });
+    } finally {
+      setBenchmarkingUploadId(null);
     }
-    
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        
-        // Calculate new dimensions
-        const maxDim = 1600;
-        let { width, height } = img;
-        
-        if (width <= maxDim && height <= maxDim) {
-          // No compression needed
-          resolve(file);
-          return;
-        }
-        
-        if (width > height) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
-        } else {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
-        }
-        
-        // Compress
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Canvas context not available"));
-          return;
-        }
-        
-        ctx.drawImage(img, 0, 0, width, height);
-        
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error("Image compression failed"));
-              return;
-            }
-            const compressed = new File([blob], file.name, {
-              type: "image/jpeg",
-              lastModified: Date.now(),
-            });
-            resolve(compressed);
-          },
-          "image/jpeg",
-          0.8
-        );
-      };
-      
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("Failed to load image"));
-      };
-      
-      img.src = url;
-    });
   }
 
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
+    const controller = new AbortController();
+    extractionController.current = controller;
+    setElapsedSeconds(0);
     setExtracting(true);
     setError(null);
+    setErrorCode(null);
+    setErrorDetail(null);
+    setAttemptDiagnostic(null);
     setMessage(null);
 
     try {
       const mergedCategories: ExtractedMenu["categories"] = [];
+      const sources: Array<{ provider: string; attempt: number }> = [];
       let lastSignedUrl: string | null = null;
       let lastUploadId: string | null = null;
       let lastMime = files[0].type;
@@ -158,7 +136,9 @@ export function DigitizationStudio({
         }
         
         // Compress images if needed
-        const processedFile = await compressImage(file);
+        const processedFile = file.type.startsWith("image/")
+          ? await compressImage(file, { maxSide: 1600, quality: 0.8, type: "image/webp" })
+          : file;
         
         const localObjUrl = URL.createObjectURL(processedFile);
         lastSignedUrl = localObjUrl;
@@ -171,28 +151,54 @@ export function DigitizationStudio({
         const res = await fetch("/api/extract-menu", {
           method: "POST",
           body: formData,
+          signal: controller.signal,
         });
-        const json = await res.json();
+        let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
+        try {
+          json = await res.json();
+        } catch {
+          const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
+          setErrorCode(code);
+          setErrorDetail(null);
+          throw new Error(res.status === 413
+            ? "Upload request is too large. Choose a smaller file."
+            : "The extraction service returned an unreadable response.");
+        }
         if (!res.ok) {
-          throw new Error(json.error || "Extraction failed");
+          setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+          setErrorDetail(typeof json.detail === "string" ? json.detail : null);
+          setAttemptDiagnostic(formatAttemptDiagnostic(json.attempts));
+          throw new Error(typeof json.error === "string" ? json.error : "Extraction failed");
         }
         if (json.signedUrl) lastSignedUrl = json.signedUrl;
         if (json.uploadId) lastUploadId = json.uploadId;
         const menu = json.extracted as ExtractedMenu;
         mergedCategories.push(...menu.categories);
+        if (json.provider) sources.push({ provider: json.provider, attempt: json.attempt ?? 0 });
       }
 
       setPreviewUrl(lastSignedUrl);
       setPreviewMime(lastMime);
       setUploadId(lastUploadId);
       setExtracted({ categories: mergedCategories });
+      setExtractionSources(sources);
       setMessage(
         "Extraction complete! Review highlighted rows on the right before importing as drafts."
       );
       router.refresh();
     } catch (err) {
+      if (controller.signal.aborted) {
+        setErrorCode(null);
+        setErrorDetail(null);
+        setAttemptDiagnostic(null);
+        setError("Extraction canceled. The upload can be retried from Recent Upload History if it was already saved.");
+        router.refresh();
+        return;
+      }
+      setErrorCode((current) => current ?? "EXTRACTION_FAILED");
       setError(err instanceof Error ? err.message : "Failed to extract menu");
     } finally {
+      if (extractionController.current === controller) extractionController.current = null;
       setExtracting(false);
     }
   }
@@ -251,7 +257,18 @@ export function DigitizationStudio({
     setError(null);
     setMessage(null);
     try {
-      const res = await importMenuDraftsAction(restaurant.id, extracted);
+      let res = await importMenuDraftsAction(restaurant.id, extracted);
+      if ("confirmationRequired" in res && res.confirmationRequired) {
+        const approved = window.confirm(
+          `${res.zeroPriceCount} item(s) have no price. Import them as drafts for review? They will not be published until you confirm publishing.`
+        );
+        if (!approved) {
+          setMessage(`Import cancelled. ${res.zeroPriceCount} unpriced item(s) remain in the review table.`);
+          return;
+        }
+        res = await importMenuDraftsAction(restaurant.id, extracted, true);
+      }
+      if (!res.ok) throw new Error("Could not import the extracted menu.");
       setMessage(
         `Imported items as DRAFTS. Review or click "Publish Drafts & Go Live" when ready.`
       );
@@ -267,7 +284,18 @@ export function DigitizationStudio({
     setPublishing(true);
     setError(null);
     try {
-      await publishDraftItemsAction(restaurant.id);
+      let res = await publishDraftItemsAction(restaurant.id);
+      if ("confirmationRequired" in res && res.confirmationRequired) {
+        const approved = window.confirm(
+          `${res.zeroPriceCount} draft item(s) have a price of 0 or no price. Publish them anyway? Cancel to keep them as drafts.`
+        );
+        if (!approved) {
+          setMessage(`Publish cancelled. ${res.zeroPriceCount} unpriced item(s) remain as drafts.`);
+          return;
+        }
+        res = await publishDraftItemsAction(restaurant.id, true);
+      }
+      if (!res.ok) throw new Error("Could not publish the draft items.");
       setMessage("All draft items published & restaurant is now ACTIVE!");
       router.refresh();
     } catch (err) {
@@ -368,6 +396,9 @@ export function DigitizationStudio({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
+          {errorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {errorCode}</p>}
+          {errorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{errorDetail}</p>}
+          {attemptDiagnostic && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Attempts: {attemptDiagnostic}</p>}
         </div>
       )}
       {message && (
@@ -375,6 +406,11 @@ export function DigitizationStudio({
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{message}</span>
         </div>
+      )}
+      {extracted && extractionSources.length > 0 && (
+        <p className="text-xs text-muted-foreground" role="status">
+          Extracted with {extractionSources.map(({ provider, attempt }) => `${provider}${attempt ? ` (attempt ${attempt})` : " (cached)"}`).join(", ")}
+        </p>
       )}
 
       {mode === "ai" && (
@@ -405,11 +441,23 @@ export function DigitizationStudio({
                   multiple
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
+                  disabled={extracting}
                   onChange={(e) => handleFileSelect(e.target.files)}
                 />
               </label>
+              {extracting && (
+                <Button type="button" variant="outline" onClick={() => extractionController.current?.abort()}>
+                  Cancel
+                </Button>
+              )}
             </CardContent>
           </Card>
+          {extracting && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {elapsedSeconds}s elapsed · This can take up to a minute
+              {elapsedSeconds >= 20 ? " · Trying a backup model..." : ""}
+            </p>
+          )}
 
           {/* Split-view Review Screen */}
           {extracted && (
@@ -598,41 +646,81 @@ export function DigitizationStudio({
               </CardHeader>
               <CardContent className="text-xs space-y-2">
                 {recentUploads.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800 pb-2"
-                  >
-                    <span className="truncate">{u.file_url}</span>
+                  <div key={u.id} className="space-y-2 border-b border-zinc-100 pb-2 dark:border-zinc-800">
+                    <div className="flex items-center justify-between">
+                    <div className="min-w-0 flex-1">
+                      <span className="block truncate">{u.file_url}</span>
+                      {u.provider && <span className="text-[11px] text-zinc-500">Provider: {u.provider}</span>}
+                      {u.status === "failed" && u.error && <span className="block truncate text-[11px] text-zinc-500">Attempts: {u.error}</span>}
+                    </div>
                     <div className="flex items-center gap-2">
                       <Badge variant={u.status === "failed" ? "destructive" : "default"}>
                         {u.status}
                       </Badge>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => benchmarkUpload(u.id)}
+                        disabled={Boolean(benchmarkingUploadId) || extracting}
+                      >
+                        {benchmarkingUploadId === u.id && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        {benchmarkingUploadId === u.id ? "Benchmarking…" : "Benchmark models"}
+                      </Button>
                       {u.status === "failed" && (
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={async () => {
+                            const controller = new AbortController();
+                            extractionController.current = controller;
+                            setElapsedSeconds(0);
                             setExtracting(true);
                             setError(null);
+                            setErrorCode(null);
+                            setErrorDetail(null);
+                            setAttemptDiagnostic(null);
                             try {
                               const res = await fetch("/api/extract-menu", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ uploadId: u.id }),
+                                signal: controller.signal,
                               });
-                              const json = await res.json();
+                              let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
+                              try {
+                                json = await res.json();
+                              } catch {
+                                const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
+                                setErrorCode(code);
+                                setErrorDetail(null);
+                                throw new Error(res.status === 413
+                                  ? "Upload request is too large. Choose a smaller file."
+                                  : "The extraction service returned an unreadable response.");
+                              }
                               if (!res.ok) {
-                                throw new Error(json.error || "Re-extraction failed");
+                                setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+                                setErrorDetail(typeof json.detail === "string" ? json.detail : null);
+                                setAttemptDiagnostic(formatAttemptDiagnostic(json.attempts));
+                                throw new Error(typeof json.error === "string" ? json.error : "Re-extraction failed");
                               }
                               setPreviewUrl(json.signedUrl || u.file_url);
                               setPreviewMime(u.file_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
                               setUploadId(json.uploadId || u.id);
                               setExtracted(json.extracted as ExtractedMenu);
+                              setExtractionSources(json.provider ? [{ provider: json.provider, attempt: json.attempt ?? 0 }] : []);
                               setMessage("Re-extraction complete! Review and import as drafts.");
                               router.refresh();
                             } catch (err) {
+                              if (controller.signal.aborted) {
+                                setError("Extraction canceled. This upload remains available to retry.");
+                                router.refresh();
+                                return;
+                              }
+                              setErrorCode((current) => current ?? "EXTRACTION_FAILED");
                               setError(err instanceof Error ? err.message : "Re-extraction failed");
                             } finally {
+                              if (extractionController.current === controller) extractionController.current = null;
                               setExtracting(false);
                             }
                           }}
@@ -646,6 +734,12 @@ export function DigitizationStudio({
                         </Button>
                       )}
                     </div>
+                  </div>
+                  {benchmarkResult?.uploadId === u.id && (
+                    <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-md border border-zinc-200 p-2 text-[11px] dark:border-zinc-800">
+                      {benchmarkResult.text}
+                    </pre>
+                  )}
                   </div>
                 ))}
               </CardContent>

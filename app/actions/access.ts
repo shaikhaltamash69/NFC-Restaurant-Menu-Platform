@@ -68,7 +68,7 @@ export async function createStaffInviteAction(rawEmail: unknown) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 
@@ -133,7 +133,7 @@ export async function approvePendingUserAction(input: unknown) {
     await client.query("ROLLBACK");
     throw error;
   } finally {
-    client.release();
+    await client.release();
   }
 }
 

@@ -9,6 +9,8 @@ import {
 } from "@/lib/auth-context";
 import { logAuditEvent } from "@/lib/audit";
 import { getDb } from "@/lib/db";
+import { deleteRestaurantImage } from "@/lib/storage";
+import { socialUrlSchema } from "@/lib/social-url";
 
 function assertOwnerOrDev(effectiveRole: string) {
   if (effectiveRole !== "owner" && effectiveRole !== "developer") {
@@ -718,19 +720,6 @@ export async function toggleOfferAction(offerId: string, isActive: boolean) {
 // Restaurant Profile
 // ============================================================================
 
-// Helper to auto-prefix https:// if scheme is missing, and accept empty strings
-const urlOrEmpty = z.preprocess(
-  (val) => {
-    if (typeof val !== "string" || val === "") return "";
-    // If it looks like a URL without scheme, add https://
-    if (!/^https?:\/\//i.test(val)) {
-      return `https://${val}`;
-    }
-    return val;
-  },
-  z.string().url().or(z.literal(""))
-);
-
 const profileSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(600).optional(),
@@ -739,9 +728,9 @@ const profileSchema = z.object({
   city: z.string().max(60).optional(),
   phone: z.string().max(20).optional(),
   whatsapp: z.string().max(20).optional(),
-  googleMapsUrl: urlOrEmpty.nullable().optional(),
-  instagramUrl: urlOrEmpty.nullable().optional(),
-  websiteUrl: urlOrEmpty.nullable().optional(),
+  googleMapsUrl: socialUrlSchema().nullable().optional(),
+  instagramUrl: socialUrlSchema(true).nullable().optional(),
+  websiteUrl: socialUrlSchema().nullable().optional(),
   logoUrl: z.string().nullable().optional(),
   coverUrl: z.string().nullable().optional(),
   themeColor: z.string().optional(),
@@ -807,4 +796,54 @@ export async function updateRestaurantProfileAction(input: z.infer<typeof profil
     }
     throw error;
   }
+}
+
+export async function removeRestaurantImageAction(input: {
+  field: "logo" | "cover" | "dish";
+  itemId?: string;
+  key?: string;
+}) {
+  const ctx = await requireAdminContext();
+  assertOwnerOrDev(ctx.effectiveRole);
+  const db = getDb();
+  let previous: string | null = null;
+  if (input.field === "logo" || input.field === "cover") {
+    const column = input.field === "logo" ? "logo_url" : "cover_url";
+    const result = await db.query<{ value: string | null }>(
+      `SELECT ${column} AS value FROM public.restaurants WHERE id = $1`,
+      [ctx.restaurant.id]
+    );
+    previous = result.rows[0]?.value ?? null;
+    await db.query(`UPDATE public.restaurants SET ${column} = NULL, updated_at = NOW() WHERE id = $1`, [ctx.restaurant.id]);
+  } else {
+    if (input.itemId) {
+      const result = await db.query<{ value: string | null }>(
+        `SELECT image_url AS value FROM public.menu_items WHERE id = $1 AND restaurant_id = $2`,
+        [input.itemId, ctx.restaurant.id]
+      );
+      previous = result.rows[0]?.value ?? null;
+      await db.query(
+        `UPDATE public.menu_items SET image_url = NULL, updated_at = NOW() WHERE id = $1 AND restaurant_id = $2`,
+        [input.itemId, ctx.restaurant.id]
+      );
+    } else {
+      previous = input.key ?? null;
+    }
+  }
+  const folder = input.field === "logo" ? "logos" : input.field === "cover" ? "covers" : "items";
+  const keysToDelete = new Set([previous, input.key].filter((value): value is string => Boolean(value)));
+  for (const value of keysToDelete) {
+    let key = value;
+    try {
+      const url = new URL(value);
+      const marker = "/restaurant-assets/";
+      const index = url.pathname.indexOf(marker);
+      if (index >= 0) key = decodeURIComponent(url.pathname.slice(index + marker.length));
+    } catch {
+      key = value.replace(/^restaurant-assets\//, "");
+    }
+    if (key.startsWith(`${ctx.restaurant.id}/${folder}/`)) await deleteRestaurantImage(key);
+  }
+  await revalidateRestaurantCache(ctx.restaurant.id);
+  return { ok: true };
 }

@@ -1,48 +1,13 @@
 "use client";
 
 import { uploadRestaurantImageAction } from "@/app/actions/upload";
-import { sanitizeFilename } from "@/lib/utils";
+import { compressImage } from "@/lib/client-image";
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
-const ALLOWED_TYPES = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-  "image/avif",
-]);
-
-export async function compressImageToWebP(
-  file: File,
-  maxDimension = 1200,
-  quality = 0.82
-): Promise<Blob> {
-  if (!ALLOWED_TYPES.has(file.type)) {
-    throw new Error("Unsupported image format. Please use JPG, PNG, or WebP.");
+export class ImageUploadError extends Error {
+  constructor(message: string, readonly code: string, readonly detail?: string) {
+    super(message);
+    this.name = "ImageUploadError";
   }
-  if (file.size > MAX_FILE_BYTES) {
-    throw new Error("Image must be smaller than 4MB.");
-  }
-
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-  const width = Math.max(1, Math.round(bitmap.width * scale));
-  const height = Math.max(1, Math.round(bitmap.height * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
-    bitmap.close();
-    return file;
-  }
-  ctx.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/webp", quality)
-  );
-  return blob ?? file;
 }
 
 export async function uploadRestaurantImage(
@@ -50,25 +15,27 @@ export async function uploadRestaurantImage(
   folder: "logos" | "covers" | "items" | "specials",
   file: File
 ): Promise<string> {
-  const compressed = await compressImageToWebP(file);
-  
-  // Convert to base64 data URL
-  const arrayBuffer = await compressed.arrayBuffer();
-  const bytes = new Uint8Array(arrayBuffer);
-  const base64 = btoa(String.fromCharCode(...bytes));
-  const dataUrl = `data:image/webp;base64,${base64}`;
+  const compressed = await compressImage(file, {
+    maxSide: 1600,
+    quality: 0.8,
+    type: "image/webp",
+  });
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("Could not read the compressed image."));
+    reader.onerror = () => reject(new Error("Could not read the compressed image."));
+    reader.readAsDataURL(compressed);
+  });
 
   const result = await uploadRestaurantImageAction({
     restaurantId,
     folder,
     fileData: dataUrl,
-    fileName: file.name,
-    mimeType: "image/webp",
+    fileName: compressed.name,
+    mimeType: compressed.type,
   });
-
-  if ("error" in result) {
-    throw new Error(result.error);
-  }
-
-  return result.url;
+  if ("error" in result) throw new ImageUploadError(result.error, result.code, result.detail);
+  return result.key;
 }

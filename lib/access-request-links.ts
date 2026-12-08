@@ -18,7 +18,8 @@ export function buildRequestWhatsAppLink(number: string, details: RequestContact
 
 export function buildInviteWhatsAppLink(phone: string, details: RequestContact, inviteLink: string): string {
   const text = `Hi ${details.name}, your TapMenu invite for ${details.restaurantName} is ready: ${inviteLink}`;
-  return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+  const recipient = phone.replace(/\D/g, "");
+  return `https://wa.me/${recipient}?text=${encodeURIComponent(text)}`;
 }
 
 export function buildInviteMailtoLink(details: RequestContact, inviteLink: string): string {

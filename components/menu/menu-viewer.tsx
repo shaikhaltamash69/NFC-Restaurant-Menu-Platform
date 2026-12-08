@@ -27,6 +27,7 @@ import {
   isSpecialActiveAt,
 } from "@/lib/pricing";
 import { cn, formatINR } from "@/lib/utils";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import type {
   Category,
   MenuItem,
@@ -309,7 +310,7 @@ export function MenuViewer({
         {restaurant.cover_url ? (
           <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800">
             <Image
-              src={restaurant.cover_url}
+              src={resolveAssetUrl(restaurant.cover_url)!}
               alt={`${restaurant.name} cover`}
               fill
               priority
@@ -333,7 +334,7 @@ export function MenuViewer({
               <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-4 border-white dark:border-zinc-900 bg-white dark:bg-zinc-800 shadow-md flex items-center justify-center">
                 {restaurant.logo_url ? (
                   <Image
-                    src={restaurant.logo_url}
+                    src={resolveAssetUrl(restaurant.logo_url)!}
                     alt={`${restaurant.name} logo`}
                     fill
                     sizes="80px"
@@ -535,7 +536,7 @@ export function MenuViewer({
                   {sp.image_url && (
                     <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl">
                       <Image
-                        src={sp.image_url}
+                        src={resolveAssetUrl(sp.image_url)!}
                         alt={sp.title}
                         fill
                         sizes="64px"
@@ -796,7 +797,7 @@ export function MenuViewer({
                           {item.image_url && (
                             <div className="relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800">
                               <Image
-                                src={item.image_url}
+                                src={resolveAssetUrl(item.image_url)!}
                                 alt={getItemName(item)}
                                 fill
                                 sizes="112px"
@@ -843,7 +844,7 @@ export function MenuViewer({
             {selectedItem.image_url && (
               <div className="relative h-56 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800">
                 <Image
-                  src={selectedItem.image_url}
+                  src={resolveAssetUrl(selectedItem.image_url)!}
                   alt={getItemName(selectedItem)}
                   fill
                   sizes="(max-width: 640px) 100vw, 560px"

@@ -4,12 +4,15 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { logAuditEvent } from "@/lib/audit";
-import { getDb } from "@/lib/db";
-import { auth } from "@/lib/auth/server";
-import { revalidateRestaurantCache } from "@/lib/auth-context";
-import { slugify } from "@/lib/utils";
-import type { RestaurantStatus } from "@/types/database";
+import { logAuditEvent } from "../../lib/audit";
+import { getDb } from "../../lib/db";
+import { auth } from "../../lib/auth/server";
+import { revalidateRestaurantCache } from "../../lib/auth-context";
+import { slugify } from "../../lib/utils";
+import { countUnpricedExtractedItems, requiresUnpricedConfirmation } from "../../lib/menu-price-safety";
+import { createOwnerInvite } from "../../lib/invites";
+import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "../../lib/access-request-links";
+import type { RestaurantStatus } from "../../types/database";
 
 const IMPERSONATE_COOKIE = "admin_impersonate_restaurant";
 
@@ -64,52 +67,57 @@ export async function createRestaurantAction(
     .map((s) => s.trim())
     .filter(Boolean);
 
-  // Insert restaurant
-  const result = await db.query(
-    `INSERT INTO public.restaurants 
-      (name, slug, city, cuisine, status, created_by)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, slug`,
-    [
-      parsed.name.trim(),
-      parsed.slug,
-      parsed.city.trim() || null,
-      cuisine,
-      parsed.status,
-      authContext.userId,
-    ]
-  );
-
-  const restaurant = result.rows[0];
-
-  // If owner email provided, create/link owner
-  if (parsed.ownerEmail) {
-    const email = parsed.ownerEmail.trim().toLowerCase();
-    
-    // Check if user exists
-    const userResult = await db.query(
-      `SELECT id FROM public.profiles WHERE email = $1`,
-      [email]
+  const client = await db.connect();
+  let restaurant: { id: string; slug: string };
+  let ownerInvite: { id: string; link: string } | null = null;
+  try {
+    await client.query("BEGIN");
+    const result = await client.query(
+      `INSERT INTO public.restaurants
+        (name, slug, city, cuisine, status, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, slug`,
+      [
+        parsed.name.trim(),
+        parsed.slug,
+        parsed.city.trim() || null,
+        cuisine,
+        parsed.status,
+        authContext.userId,
+      ]
     );
 
-    let ownerId;
-    if (userResult.rows.length > 0) {
-      ownerId = userResult.rows[0].id;
-    } else {
-      // Note: With Neon Auth, users must sign up themselves
-      // We can't auto-create accounts, so we'll store the email for later invitation
-      console.log(`Owner ${email} needs to sign up at /login`);
+    restaurant = result.rows[0] as { id: string; slug: string };
+
+    if (parsed.ownerEmail) {
+      const email = parsed.ownerEmail.trim().toLowerCase();
+      const userResult = await client.query(
+        `SELECT id FROM public.profiles WHERE email = $1`,
+        [email]
+      );
+
+      if (userResult.rows.length > 0) {
+        await client.query(
+          `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
+           VALUES ($1, $2, 'owner')
+           ON CONFLICT (restaurant_id, user_id) DO NOTHING`,
+          [restaurant.id, userResult.rows[0].id]
+        );
+      } else {
+        ownerInvite = await createOwnerInvite(client, {
+          email,
+          restaurantId: restaurant.id,
+          actorId: authContext.userId,
+        });
+      }
     }
 
-    if (ownerId) {
-      // Link to restaurant
-      await db.query(
-        `INSERT INTO public.restaurant_members (restaurant_id, user_id, member_role)
-         VALUES ($1, $2, 'owner')
-         ON CONFLICT (restaurant_id, user_id) DO NOTHING`,
-        [restaurant.id, ownerId]
-      );
-    }
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    await client.release();
   }
 
   await logAuditEvent({
@@ -121,7 +129,25 @@ export async function createRestaurantAction(
     diff: { slug: parsed.slug, ownerEmail: parsed.ownerEmail || null },
   });
 
-  return { ok: true, id: restaurant.id, slug: restaurant.slug };
+  if (!ownerInvite || !parsed.ownerEmail) {
+    return { ok: true, id: restaurant.id, slug: restaurant.slug };
+  }
+
+  const contact: RequestContact = {
+    name: parsed.ownerEmail,
+    email: parsed.ownerEmail.trim().toLowerCase(),
+    restaurantName: parsed.name.trim(),
+    city: parsed.city.trim() || null,
+  };
+  return {
+    ok: true,
+    id: restaurant.id,
+    slug: restaurant.slug,
+    inviteEmail: contact.email,
+    inviteLink: ownerInvite.link,
+    whatsappLink: buildInviteWhatsAppLink("", contact, ownerInvite.link),
+    mailtoLink: buildInviteMailtoLink(contact, ownerInvite.link),
+  };
 }
 
 export async function updateRestaurantStatusAction(
@@ -324,10 +350,15 @@ export async function removeStaffAction(restaurantId: string, userId: string) {
 // Menu import from extraction
 export async function importExtractedMenuAction(
   restaurantId: string,
-  extractedData: any // This would be the parsed menu data from AI extraction
+  extractedData: any,
+  confirmUnpricedItems = false
 ) {
   const authContext = await requireDeveloperContext();
   const db = getDb();
+  const zeroPriceCount = countUnpricedExtractedItems(extractedData);
+  if (requiresUnpricedConfirmation(zeroPriceCount, confirmUnpricedItems)) {
+    return { ok: false, confirmationRequired: true, zeroPriceCount };
+  }
 
   await db.query('BEGIN');
   try {
@@ -381,9 +412,20 @@ export async function importExtractedMenuAction(
 // Aliases for compatibility
 export const importMenuDraftsAction = importExtractedMenuAction;
 
-export async function publishDraftItemsAction(restaurantId: string) {
+export async function publishDraftItemsAction(restaurantId: string, confirmUnpricedItems = false) {
   const authContext = await requireDeveloperContext();
   const db = getDb();
+
+  const zeroPriceResult = await db.query(
+    `SELECT COUNT(*)::int AS count FROM public.items
+     WHERE restaurant_id = $1 AND status = 'draft'
+       AND (base_price IS NULL OR base_price = 0)`,
+    [restaurantId]
+  );
+  const zeroPriceCount = Number(zeroPriceResult.rows[0]?.count ?? 0);
+  if (requiresUnpricedConfirmation(zeroPriceCount, confirmUnpricedItems)) {
+    return { ok: false, confirmationRequired: true, zeroPriceCount };
+  }
 
   await db.query(
     `UPDATE public.items SET status = 'published', updated_at = NOW() 

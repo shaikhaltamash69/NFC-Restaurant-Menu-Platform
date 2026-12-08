@@ -1,13 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  cacheComponents: true,
-  partialPrefetching: true,
-  serverExternalPackages: ["pdf-parse"],
-  experimental: {
-    turbopackPluginRuntimeStrategy: "forceWorkerThreads",
+  env: {
+    CF_WORKER_BUILD: process.env.CF_WORKER_BUILD ?? "0",
   },
   images: {
+    unoptimized: true,
     remotePatterns: [
       {
         protocol: "https",
@@ -18,6 +16,12 @@ const nextConfig: NextConfig = {
         hostname: "**.aws.neon.tech",
       },
     ],
+  },
+  experimental: {
+    turbopackPluginRuntimeStrategy: "forceWorkerThreads",
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   async headers() {
     return [

@@ -22,6 +22,7 @@ import {
   deleteCategoryAction,
   reorderCategoriesAction,
   reorderItemsAction,
+  removeRestaurantImageAction,
   saveCategoryAction,
   saveItemAction,
   toggleItemAvailabilityAction,
@@ -35,7 +36,8 @@ import { ModalDialog } from "@/components/ui/dialog";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { uploadRestaurantImage } from "@/lib/image-upload";
+import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
+import { resolveAssetUrl } from "@/lib/asset-url";
 import { cn, formatINR } from "@/lib/utils";
 import type { Category, DietType, MenuItem, UserRole } from "@/types/database";
 
@@ -105,6 +107,8 @@ export function MenuManager({
   const [busy, setBusy] = React.useState(false);
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [uploadErrorCode, setUploadErrorCode] = React.useState<string | null>(null);
+  const [uploadErrorDetail, setUploadErrorDetail] = React.useState<string | null>(null);
 
   function openNewCategory() {
     setEditingCat(null);
@@ -237,13 +241,36 @@ export function MenuManager({
   async function handleImageUpload(file: File) {
     setUploadingImage(true);
     setError(null);
+    setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     try {
       const url = await uploadRestaurantImage(restaurantId, "items", file);
       setItemImageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed");
+      setUploadErrorCode(err instanceof ImageUploadError ? err.code : null);
+      setUploadErrorDetail(err instanceof ImageUploadError ? err.detail ?? null : null);
     } finally {
       setUploadingImage(false);
+    }
+  }
+
+  async function handleRemoveItemImage() {
+    setError(null);
+    setUploadErrorCode(null);
+    setBusy(true);
+    try {
+      await removeRestaurantImageAction({
+        field: "dish",
+        itemId: editingItem?.id,
+        key: itemImageUrl ?? undefined,
+      });
+      setItemImageUrl(null);
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not remove image.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -388,6 +415,8 @@ export function MenuManager({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
+          {uploadErrorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {uploadErrorCode}</p>}
+          {uploadErrorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{uploadErrorDetail}</p>}
         </div>
       )}
 
@@ -599,7 +628,7 @@ export function MenuManager({
                             {item.image_url && (
                               <div className="relative h-12 w-12 rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 shrink-0">
                                 <Image
-                                  src={item.image_url}
+                                  src={resolveAssetUrl(item.image_url)!}
                                   alt={item.name}
                                   fill
                                   sizes="48px"
@@ -892,7 +921,7 @@ export function MenuManager({
               {itemImageUrl && (
                 <div className="relative h-16 w-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shrink-0">
                   <Image
-                    src={itemImageUrl}
+                    src={resolveAssetUrl(itemImageUrl)!}
                     alt="Dish preview"
                     fill
                     sizes="64px"
@@ -912,8 +941,11 @@ export function MenuManager({
                   accept="image/*"
                   capture="environment"
                   className="hidden"
+                  disabled={uploadingImage || isStaffOnly}
                   onChange={(e) => {
                     const f = e.target.files?.[0];
+                    e.currentTarget.value = "";
+                    setError(null);
                     if (f) handleImageUpload(f);
                   }}
                 />
@@ -923,9 +955,10 @@ export function MenuManager({
                   type="button"
                   size="sm"
                   variant="ghost"
-                  onClick={() => setItemImageUrl(null)}
+                  disabled={busy || uploadingImage}
+                  onClick={handleRemoveItemImage}
                 >
-                  Remove
+                  Remove image
                 </Button>
               )}
             </div>
