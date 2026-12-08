@@ -24,7 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { uploadRestaurantImage } from "@/lib/image-upload";
+import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import type {
   AuditLog,
@@ -98,6 +98,7 @@ export function ProfileManager({
   const [uploading, setUploading] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [uploadErrorCode, setUploadErrorCode] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [showPreview, setShowPreview] = React.useState(false);
 
@@ -107,12 +108,14 @@ export function ProfileManager({
   ) {
     setUploading(true);
     setError(null);
+    setUploadErrorCode(null);
     try {
       const url = await uploadRestaurantImage(restaurant.id, kind, file);
       if (kind === "logos") setLogoUrl(url);
       else setCoverUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+      setUploadErrorCode(err instanceof ImageUploadError ? err.code : null);
     } finally {
       setUploading(false);
     }
@@ -121,6 +124,7 @@ export function ProfileManager({
   async function handleRemoveImage(kind: "logos" | "covers") {
     setUploading(true);
     setError(null);
+    setUploadErrorCode(null);
     try {
       const currentKey = kind === "logos" ? logoUrl : coverUrl;
       await removeRestaurantImageAction({
@@ -142,6 +146,7 @@ export function ProfileManager({
     setSaving(true);
     setMsg(null);
     setError(null);
+    setUploadErrorCode(null);
     setFieldErrors({});
     try {
       const result = await updateRestaurantProfileAction({
@@ -277,6 +282,7 @@ export function ProfileManager({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
+          {uploadErrorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {uploadErrorCode}</p>}
         </div>
       )}
       {msg && (
@@ -508,7 +514,7 @@ export function ProfileManager({
                   id="rest-maps"
                   disabled={isStaffOnly}
                   value={googleMapsUrl}
-                  onChange={(e) => setGoogleMapsUrl(e.target.value)}
+                  onChange={(e) => { setGoogleMapsUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, googleMapsUrl: "" })); }}
                   className={fieldErrors.googleMapsUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.googleMapsUrl && (
@@ -521,7 +527,8 @@ export function ProfileManager({
                   id="rest-ig"
                   disabled={isStaffOnly}
                   value={instagramUrl}
-                  onChange={(e) => setInstagramUrl(e.target.value)}
+                  placeholder="@username or instagram.com/username"
+                  onChange={(e) => { setInstagramUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, instagramUrl: "" })); }}
                   className={fieldErrors.instagramUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.instagramUrl && (
@@ -534,7 +541,7 @@ export function ProfileManager({
                   id="rest-web"
                   disabled={isStaffOnly}
                   value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
+                  onChange={(e) => { setWebsiteUrl(e.target.value); setFieldErrors((prev) => ({ ...prev, websiteUrl: "" })); }}
                   className={fieldErrors.websiteUrl ? "border-red-500" : ""}
                 />
                 {fieldErrors.websiteUrl && (

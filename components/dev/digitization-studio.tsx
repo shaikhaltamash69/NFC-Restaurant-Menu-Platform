@@ -62,6 +62,7 @@ export function DigitizationStudio({
   const [publishing, setPublishing] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [errorCode, setErrorCode] = React.useState<string | null>(null);
 
   const existingNames = React.useMemo(
     () => new Set(existingItems.map((i) => i.name.trim().toLowerCase())),
@@ -72,6 +73,7 @@ export function DigitizationStudio({
     if (!files || files.length === 0) return;
     setExtracting(true);
     setError(null);
+    setErrorCode(null);
     setMessage(null);
 
     try {
@@ -103,9 +105,19 @@ export function DigitizationStudio({
           method: "POST",
           body: formData,
         });
-        const json = await res.json();
+        let json: { code?: string; error?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+        try {
+          json = await res.json();
+        } catch {
+          const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
+          setErrorCode(code);
+          throw new Error(res.status === 413
+            ? "Upload request is too large. Choose a smaller file."
+            : "The extraction service returned an unreadable response.");
+        }
         if (!res.ok) {
-          throw new Error(json.error || "Extraction failed");
+          setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+          throw new Error(typeof json.error === "string" ? json.error : "Extraction failed");
         }
         if (json.signedUrl) lastSignedUrl = json.signedUrl;
         if (json.uploadId) lastUploadId = json.uploadId;
@@ -122,6 +134,7 @@ export function DigitizationStudio({
       );
       router.refresh();
     } catch (err) {
+      setErrorCode((current) => current ?? "EXTRACTION_FAILED");
       setError(err instanceof Error ? err.message : "Failed to extract menu");
     } finally {
       setExtracting(false);
@@ -299,6 +312,7 @@ export function DigitizationStudio({
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
+          {errorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {errorCode}</p>}
         </div>
       )}
       {message && (
@@ -545,15 +559,26 @@ export function DigitizationStudio({
                           onClick={async () => {
                             setExtracting(true);
                             setError(null);
+                            setErrorCode(null);
                             try {
                               const res = await fetch("/api/extract-menu", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ uploadId: u.id }),
                               });
-                              const json = await res.json();
+                              let json: { code?: string; error?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+                              try {
+                                json = await res.json();
+                              } catch {
+                                const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
+                                setErrorCode(code);
+                                throw new Error(res.status === 413
+                                  ? "Upload request is too large. Choose a smaller file."
+                                  : "The extraction service returned an unreadable response.");
+                              }
                               if (!res.ok) {
-                                throw new Error(json.error || "Re-extraction failed");
+                                setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+                                throw new Error(typeof json.error === "string" ? json.error : "Re-extraction failed");
                               }
                               setPreviewUrl(json.signedUrl || u.file_url);
                               setPreviewMime(u.file_url.endsWith(".pdf") ? "application/pdf" : "image/jpeg");
@@ -562,6 +587,7 @@ export function DigitizationStudio({
                               setMessage("Re-extraction complete! Review and import as drafts.");
                               router.refresh();
                             } catch (err) {
+                              setErrorCode((current) => current ?? "EXTRACTION_FAILED");
                               setError(err instanceof Error ? err.message : "Re-extraction failed");
                             } finally {
                               setExtracting(false);

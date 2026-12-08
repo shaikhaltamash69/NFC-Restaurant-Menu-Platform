@@ -10,6 +10,7 @@ import {
 import { logAuditEvent } from "@/lib/audit";
 import { getDb } from "@/lib/db";
 import { deleteRestaurantImage } from "@/lib/storage";
+import { socialUrlSchema } from "@/lib/social-url";
 
 function assertOwnerOrDev(effectiveRole: string) {
   if (effectiveRole !== "owner" && effectiveRole !== "developer") {
@@ -719,19 +720,6 @@ export async function toggleOfferAction(offerId: string, isActive: boolean) {
 // Restaurant Profile
 // ============================================================================
 
-// Helper to auto-prefix https:// if scheme is missing, and accept empty strings
-const urlOrEmpty = z.preprocess(
-  (val) => {
-    if (typeof val !== "string" || val === "") return "";
-    // If it looks like a URL without scheme, add https://
-    if (!/^https?:\/\//i.test(val)) {
-      return `https://${val}`;
-    }
-    return val;
-  },
-  z.string().url().or(z.literal(""))
-);
-
 const profileSchema = z.object({
   name: z.string().min(1).max(120),
   description: z.string().max(600).optional(),
@@ -740,9 +728,9 @@ const profileSchema = z.object({
   city: z.string().max(60).optional(),
   phone: z.string().max(20).optional(),
   whatsapp: z.string().max(20).optional(),
-  googleMapsUrl: urlOrEmpty.nullable().optional(),
-  instagramUrl: urlOrEmpty.nullable().optional(),
-  websiteUrl: urlOrEmpty.nullable().optional(),
+  googleMapsUrl: socialUrlSchema().nullable().optional(),
+  instagramUrl: socialUrlSchema(true).nullable().optional(),
+  websiteUrl: socialUrlSchema().nullable().optional(),
   logoUrl: z.string().nullable().optional(),
   coverUrl: z.string().nullable().optional(),
   themeColor: z.string().optional(),

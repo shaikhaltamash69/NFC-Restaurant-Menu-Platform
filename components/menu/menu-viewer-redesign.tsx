@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import { BrandIcon, type BrandIconName } from "@/components/icons/brand-icons";
 import { MenuHeader } from "./menu-header";
 import { FilterBar } from "./filter-bar";
 import { CategoryNav } from "./category-nav";
@@ -38,6 +39,7 @@ export function MenuViewerRedesign({
   const { restaurant, categories, items, offers, specials } = data;
   const contactLinks = getRestaurantLinks(restaurant);
   const openingHours = Object.values(restaurant.opening_hours ?? {}).filter(Boolean);
+  const compactLinkLabel = (label: string) => label === "Directions" ? "Map" : label === "Website" ? "Site" : label;
 
   const [now, setNow] = React.useState<Date>(() => new Date());
   const [lang, setLang] = React.useState<LangCode>("en");
@@ -371,8 +373,8 @@ export function MenuViewerRedesign({
                 </div>
               ) : (
                 <div
-                  className="w-full h-full flex items-center justify-center text-2xl font-bold"
-                  style={{ color: primaryColor }}
+                  className="flex h-full w-full items-center justify-center rounded-lg text-2xl font-bold"
+                  style={{ color: primaryColor, backgroundColor: `${primaryColor}18` }}
                 >
                   {restaurant.name.charAt(0).toUpperCase()}
                 </div>
@@ -407,9 +409,11 @@ export function MenuViewerRedesign({
                   aria-label={`${link.label} ${restaurant.name}`}
                   target={link.external ? "_blank" : undefined}
                   rel={link.external ? "noopener noreferrer" : undefined}
-                  className="inline-flex min-h-11 items-center justify-center rounded-full border border-border bg-surface px-4 text-xs hover:bg-surface-2 transition-colors"
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-surface px-4 text-xs hover:bg-surface-2 transition-colors"
                 >
-                  {link.label}
+                  <BrandIcon name={link.label as BrandIconName} />
+                  <span className="sm:hidden">{compactLinkLabel(link.label)}</span>
+                  <span className="hidden sm:inline">{link.label}</span>
                 </a>
               ))}
             </div>
@@ -577,9 +581,11 @@ export function MenuViewerRedesign({
                   aria-label={`${link.label} ${restaurant.name}`}
                   target={link.external ? "_blank" : undefined}
                   rel={link.external ? "noopener noreferrer" : undefined}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 hover:bg-surface-2"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 hover:bg-surface-2"
                 >
-                  {link.label}
+                  <BrandIcon name={link.label as BrandIconName} />
+                  <span className="sm:hidden">{compactLinkLabel(link.label)}</span>
+                  <span className="hidden sm:inline">{link.label}</span>
                 </a>
               ))}
             </div>

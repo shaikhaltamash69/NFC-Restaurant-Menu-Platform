@@ -69,6 +69,25 @@ export function DevRestaurantsClient({
   const [status, setStatus] = React.useState<RestaurantStatus>("draft");
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [storageCheckRunning, setStorageCheckRunning] = React.useState(false);
+  const [storageCheckResult, setStorageCheckResult] = React.useState<string | null>(null);
+
+  async function runStorageCheck() {
+    setStorageCheckRunning(true);
+    setStorageCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/storage-check", { method: "POST" });
+      const result = await response.json();
+      setStorageCheckResult(
+        `PUT ${result.putStatus ?? "—"} · GET ${result.getStatus ?? "—"} · DELETE ${result.deleteStatus ?? "—"}` +
+        (result.errorCode ? ` · Code: ${result.errorCode}` : " · Storage check passed")
+      );
+    } catch {
+      setStorageCheckResult("Storage check request failed. Reload and try again.");
+    } finally {
+      setStorageCheckRunning(false);
+    }
+  }
 
   function handleNameChange(val: string) {
     setName(val);
@@ -148,11 +167,18 @@ export function DevRestaurantsClient({
             Create tenants, digitize menus from photos/PDFs, and manage NFC slugs
           </p>
         </div>
-        <Button onClick={() => setWizardOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Restaurant Wizard
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" variant="outline" onClick={runStorageCheck} disabled={storageCheckRunning}>
+            {storageCheckRunning && <Loader2 className="h-4 w-4 animate-spin" />}
+            Run storage check
+          </Button>
+          <Button onClick={() => setWizardOpen(true)}>
+            <Plus className="h-4 w-4" />
+            New Restaurant Wizard
+          </Button>
+        </div>
       </div>
+      {storageCheckResult && <p role="status" className="text-sm text-zinc-600 dark:text-zinc-300">{storageCheckResult}</p>}
 
       {ownerInvite && (
         <section

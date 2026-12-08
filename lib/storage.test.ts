@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getMenuFileUrl,
   getPresignedUploadUrl,
+  runMenuStorageCheck,
   uploadMenuFile,
 } from "./storage";
 
@@ -25,6 +26,35 @@ afterEach(() => {
 });
 
 describe("Neon Object Storage presigned URLs", () => {
+  it("checks the private storage PUT, GET, content, and DELETE without returning object data", async () => {
+    process.env.AWS_ENDPOINT_URL_S3 = "https://storage.example.invalid";
+    process.env.AWS_ACCESS_KEY_ID = "test-access-key";
+    process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
+    const content = new TextEncoder().encode("tapmenu storage diagnostic\n".padEnd(1024, "."));
+    const methods: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(input, init);
+      methods.push(request.method);
+      if (request.method === "GET") return new Response(content, { status: 200 });
+      return new Response(null, { status: request.method === "PUT" ? 200 : 204 });
+    }));
+
+    await expect(runMenuStorageCheck()).resolves.toEqual({
+      putStatus: 200, getStatus: 200, deleteStatus: 204, errorCode: null,
+    });
+    expect(methods).toEqual(["PUT", "GET", "DELETE"]);
+  });
+
+  it("returns a status code without exposing a failed storage response body", async () => {
+    process.env.AWS_ENDPOINT_URL_S3 = "https://storage.example.invalid";
+    process.env.AWS_ACCESS_KEY_ID = "test-access-key";
+    process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("secret response body", { status: 403 })));
+    await expect(runMenuStorageCheck()).resolves.toEqual({
+      putStatus: 403, getStatus: null, deleteStatus: null, errorCode: "STORAGE_PUT_403",
+    });
+  });
+
   it("creates a one-hour upload URL with the existing PUT response shape", async () => {
     process.env.AWS_ENDPOINT_URL_S3 = "https://storage.example.invalid";
     process.env.AWS_ACCESS_KEY_ID = "test-access-key";
@@ -56,7 +86,7 @@ describe("Neon Object Storage presigned URLs", () => {
 
     await expect(
       uploadMenuFile("diagnostic/test.txt", Buffer.from([1, 2, 3]), "text/plain")
-    ).rejects.toThrow("Neon Object Storage PUT failed (501)");
+    ).rejects.toThrow("Object storage PUT returned HTTP 501");
 
     const expectedDigest = await crypto.subtle.digest(
       "SHA-256",

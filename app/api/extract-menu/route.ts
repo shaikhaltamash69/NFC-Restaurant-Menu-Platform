@@ -5,6 +5,8 @@ import { extractMenuFromImage, computeFileHash } from "@/lib/menu-extraction";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadMenuFile } from "@/lib/storage";
 import { sanitizeFilename } from "@/lib/utils";
+import { getStorageDiagnosticCode, sanitizedError } from "@/lib/safe-diagnostics";
+import { StorageRequestError } from "@/lib/safe-diagnostics";
 
 export const maxDuration = 60;
 
@@ -15,6 +17,14 @@ const ALLOWED_MIME = new Set([
   "image/webp",
   "application/pdf",
 ]);
+
+function extractionErrorCode(error: unknown, stage: "storage" | "ai") {
+  if (error instanceof StorageRequestError) return getStorageDiagnosticCode(error, stage === "storage" ? "GET" : "PUT");
+  if (stage === "storage" && error instanceof Error && /fetch failed|socket|network/i.test(error.message)) return "STORAGE_NETWORK";
+  if (stage === "storage") return getStorageDiagnosticCode(error, "GET");
+  const message = error instanceof Error ? error.message : "";
+  return /all (?:ai )?providers failed/i.test(message) ? "AI_ALL_PROVIDERS_FAILED" : "EXTRACTION_FAILED";
+}
 
 export async function POST(request: NextRequest) {
   // Check auth
@@ -47,6 +57,7 @@ export async function POST(request: NextRequest) {
   const contentType = request.headers.get("content-type") || "";
   if (contentType.includes("application/json")) {
     let body;
+    let retryStage: "storage" | "ai" = "storage";
     try {
       body = await request.json();
     } catch {
@@ -101,6 +112,7 @@ export async function POST(request: NextRequest) {
       const bytes = await downloadMenuFile(upload.file_url);
 
       // Re-extract
+      retryStage = "ai";
       const extracted = await extractMenuFromImage({
         bytes: new Uint8Array(bytes),
         mimeType: upload.file_type,
@@ -118,6 +130,7 @@ export async function POST(request: NextRequest) {
 
       // Generate presigned URL for preview
       const { getMenuFileUrl } = await import("@/lib/storage");
+      retryStage = "storage";
       const signedUrl = await getMenuFileUrl(upload.file_url, 3600);
 
       return NextResponse.json({
@@ -127,17 +140,15 @@ export async function POST(request: NextRequest) {
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Re-extraction failed";
-      
-      console.error("[Menu Re-Extraction Error]", {
-        uploadId,
-        error: err,
-      });
+      const code = extractionErrorCode(err, retryStage);
+      const safeError = sanitizedError(err);
+      console.error("[Menu Re-Extraction Error]", { uploadId, code, error: safeError });
       
       await db.query(
         `UPDATE public.menu_uploads 
          SET status = $1, error = $2
          WHERE id = $3`,
-        ["failed", message, uploadId]
+        ["failed", safeError.message, uploadId]
       );
       
       // Return user-friendly error (503) if all providers failed
@@ -145,21 +156,28 @@ export async function POST(request: NextRequest) {
           message.includes("unavailable") ||
           message.includes("busy")) {
         return NextResponse.json(
-          { error: "AI service is busy. Please retry in a minute." },
+          { error: "AI service is busy. Please retry in a minute.", code },
           { status: 503 }
         );
       }
       
       // Other errors
       return NextResponse.json(
-        { error: "Extraction failed. Please try again." },
+        { error: "Extraction failed. Please try again.", code },
         { status: 500 }
       );
     }
   }
 
   // Original file upload flow
-  const formData = await request.formData();
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch (error) {
+    const code = "BODY_TOO_LARGE";
+    console.error("[Menu Extraction Error]", { code, error: sanitizedError(error) });
+    return NextResponse.json({ error: "Upload request could not be read. Try an image under 4 MB.", code }, { status: 413 });
+  }
   const restaurantId = String(formData.get("restaurantId") ?? "");
   const file = formData.get("file");
 
@@ -181,7 +199,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: file.type === "application/pdf" 
         ? "PDF exceeds 4MB limit. Try compressing it or extracting pages."
-        : "Image exceeds 4MB limit." 
+        : "Image exceeds 4MB limit.",
+        code: "BODY_TOO_LARGE",
       },
       { status: 400 }
     );
@@ -194,6 +213,7 @@ export async function POST(request: NextRequest) {
 
   let uploadId: string | null = null;
 
+  let stage: "storage" | "ai" = "storage";
   try {
     // Upload to Neon Object Storage
     await uploadMenuFile(storagePath, Buffer.from(bytes), file.type);
@@ -209,6 +229,7 @@ export async function POST(request: NextRequest) {
     uploadId = uploadResult.rows[0].id;
 
     // Extract menu (with caching by hash)
+    stage = "ai";
     const extracted = await extractMenuFromImage({
       bytes,
       mimeType: file.type,
@@ -231,13 +252,12 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Menu extraction failed";
-    
-    // Log full error server-side for debugging
+    const code = extractionErrorCode(err, stage);
+    const safeError = sanitizedError(err);
     console.error("[Menu Extraction Error]", {
       uploadId,
-      restaurantId,
-      filename: safeName,
-      error: err,
+      code,
+      error: safeError,
     });
     
     if (uploadId) {
@@ -245,7 +265,7 @@ export async function POST(request: NextRequest) {
         `UPDATE public.menu_uploads 
          SET status = $1, error = $2
          WHERE id = $3`,
-        ["failed", message, uploadId]
+        ["failed", safeError.message, uploadId]
       );
     }
     
@@ -254,14 +274,14 @@ export async function POST(request: NextRequest) {
         message.includes("unavailable") ||
         message.includes("busy")) {
       return NextResponse.json(
-        { error: "AI service is busy. Please retry in a minute." },
+          { error: "AI service is busy. Please retry in a minute.", code },
         { status: 503 }
       );
     }
     
     // Other errors
     return NextResponse.json(
-      { error: "Extraction failed. Please try again." },
+        { error: "Extraction failed. Please try again.", code },
       { status: 500 }
     );
   }

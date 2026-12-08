@@ -1,4 +1,5 @@
 import { AwsClient, AwsV4Signer } from "aws4fetch";
+import { getStorageDiagnosticCode, StorageRequestError } from "./safe-diagnostics";
 
 type StorageBucket = "restaurant-assets" | "menu-uploads";
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -82,10 +83,47 @@ async function requestObject(
   }
   if (!response) throw new Error(`Neon Object Storage ${method} failed without a response`);
   if (!response.ok) {
-    const detail = (await response.text()).slice(0, 300);
-    throw new Error(`Neon Object Storage ${method} failed (${response.status}): ${detail}`);
+    throw new StorageRequestError(method, response.status, `Object storage ${method} returned HTTP ${response.status}`);
   }
   return response;
+}
+
+/** Developer-only probe for private menu upload/read/delete connectivity. */
+export async function runMenuStorageCheck() {
+  const key = `diagnostic/${crypto.randomUUID()}.txt`;
+  let putStatus: number | null = null;
+  let getStatus: number | null = null;
+  let deleteStatus: number | null = null;
+  let errorCode: string | null = null;
+  const content = new TextEncoder().encode("tapmenu storage diagnostic\n".padEnd(1024, "."));
+  try {
+    putStatus = (await requestObject("menu-uploads", key, "PUT", {
+      body: toArrayBuffer(content),
+      contentType: "text/plain",
+    })).status;
+  } catch (error) {
+    putStatus = error instanceof StorageRequestError ? error.status ?? null : null;
+    errorCode = getStorageDiagnosticCode(error, "PUT");
+    return { putStatus, getStatus, deleteStatus, errorCode };
+  }
+  try {
+    const downloaded = await requestObject("menu-uploads", key, "GET");
+    getStatus = downloaded.status;
+    const received = new Uint8Array(await downloaded.arrayBuffer());
+    if (received.length !== content.length || received.some((byte, index) => byte !== content[index])) {
+      errorCode = "STORAGE_GET_CONTENT_MISMATCH";
+    }
+  } catch (error) {
+    getStatus = error instanceof StorageRequestError ? error.status ?? null : null;
+    errorCode = getStorageDiagnosticCode(error, "GET");
+  }
+  try {
+    deleteStatus = (await requestObject("menu-uploads", key, "DELETE")).status;
+  } catch (error) {
+    deleteStatus = error instanceof StorageRequestError ? error.status ?? null : null;
+    errorCode ??= getStorageDiagnosticCode(error, "DELETE");
+  }
+  return { putStatus, getStatus, deleteStatus, errorCode };
 }
 
 async function presignedUrl(
