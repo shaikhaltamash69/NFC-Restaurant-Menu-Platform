@@ -28,7 +28,7 @@ function EditorialPromoPanels({ offers, specials, now, brand, text, onSelect }: 
   };
   const panel = "min-w-0 rounded-2xl border border-[var(--menu-border)] bg-[var(--menu-surface)] p-3 sm:p-4";
   const heading = "mb-2.5 flex min-h-7 items-center justify-between gap-2 text-sm font-bold";
-  return <section aria-label="Offers and today's special" className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+  return <section aria-label="Offers and today's special" className="mx-auto max-w-6xl px-4 pt-4 pb-4 sm:px-6">
     <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2">
       {offers.length > 0 && <div className={`${panel} ${activeSpecials.length ? "" : "md:col-span-2"}`}>
         <div className={heading}><span className="inline-flex items-center gap-2"><Tag size={15} style={{ color: brand }} />Offers</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{offers.length} active</span></div>
@@ -71,6 +71,10 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
   const hours = Object.values(restaurant.opening_hours ?? {}).filter(Boolean);
   const activeOffers = React.useMemo(() => offers.filter((offer) => isOfferActiveAt(offer, now)), [offers, now]);
   const visible = React.useMemo(() => filterAndSortEditorialItems(items, { search, categoryId, vegOnly, sort, showSoldOut: restaurant.show_sold_out }), [items, search, categoryId, vegOnly, sort, restaurant.show_sold_out]);
+  const visibleGroups = React.useMemo(() => categories.map((category) => ({
+    category,
+    items: visible.filter((item) => item.category_id === category.id),
+  })).filter((group) => group.items.length > 0), [categories, visible]);
   const hasTranslations = categories.some((c) => Object.keys(c.name_i18n ?? {}).length > 0) || items.some((i) => Object.keys(i.name_i18n ?? {}).length > 0 || Object.keys(i.description_i18n ?? {}).length > 0);
   const wa = links.find((link) => link.label.toLowerCase().includes("whatsapp"));
   const call = links.find((link) => link.label === "Call");
@@ -109,7 +113,7 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
   }
 
   return <div lang={lang} data-editorial-menu style={css} className={`min-h-dvh bg-[var(--menu-bg)] text-[var(--menu-text)] pb-16 ${isEmbedded ? "pt-3" : ""}`}>
-    {!isPreview && !isEmbedded && <OfferAnnouncement offers={activeOffers} restaurantName={restaurant.name} accentColor={t.brand} />}
+    {!isPreview && !isEmbedded && <OfferAnnouncement offers={activeOffers} restaurantName={restaurant.name} accentColor={t.brand} accentTextColor={contrastRatio("#ffffff", t.brand) >= contrastRatio(t.text, t.brand) ? "#ffffff" : t.text} menuTheme={{ text: t.text, textMuted: t.textMuted, surface: t.surface, bg: t.bg, border: t.border }} />}
     {theme.features.infoStrip && (restaurant.address || hours.length > 0) && <div className="bg-[var(--menu-hero-bg-1)] px-4 py-2 text-xs text-[var(--menu-hero-text)]"><div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-5 gap-y-1"><span className="inline-flex items-center gap-2">{restaurant.address && <><MapPin className="h-3.5 w-3.5 text-[var(--menu-hero-accent)]" />{restaurant.address}{restaurant.city ? ` · ${restaurant.city}` : ""}</>}</span>{hours[0] && <span className="inline-flex items-center gap-2"><Clock3 className="h-3.5 w-3.5 text-[var(--menu-hero-accent)]" />{hours[0]}</span>}</div></div>}
     <header className="sticky top-0 z-40 border-b border-[var(--menu-border)] bg-[var(--menu-surface)]/95 backdrop-blur">
       <div className="mx-auto flex min-h-16 max-w-6xl items-center gap-3 px-4 py-2 sm:px-6">
@@ -147,18 +151,20 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
     </nav>
     <main className="mx-auto max-w-6xl px-4 sm:px-6">
       <div className="mb-3 flex justify-between text-xs text-[var(--menu-text-muted)]"><p aria-live="polite">{visible.length} items found</p><p>Prices in {restaurant.currency || "INR"}</p></div>
-      {visible.length === 0 ? <p className="rounded-xl border border-[var(--menu-border)] p-8 text-center">No dishes match these filters.</p> : <div className="grid gap-x-12 lg:grid-cols-2">{visible.map((item) => {
-        const category = categories.find((entry) => entry.id === item.category_id);
-        const priced = computeItemPrice(item.base_price, item.id, item.category_id, activeOffers);
-        const name = lang !== "en" && item.name_i18n?.[lang] ? item.name_i18n[lang] : item.name;
-        const desc = lang !== "en" && item.description_i18n?.[lang] ? item.description_i18n[lang] : item.description;
-        const itemImageUrl = resolveAssetUrl(item.image_url);
-        return <button type="button" key={item.id} onClick={() => setSelected(item)} className="group flex min-h-[88px] w-full items-start gap-3 border-b border-[var(--menu-border)] py-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
-          {theme[mode].tokens.density === "comfortable" && itemImageUrl && <span className="relative h-16 w-16 shrink-0 overflow-hidden rounded-[var(--menu-radius)] bg-[var(--menu-surface)]"><Image src={itemImageUrl} alt="" fill sizes="64px" className="object-cover" /></span>}
-          <span className="min-w-0 flex-1"><span className="mb-1 block text-[10px] font-bold uppercase tracking-[.16em] text-[var(--menu-text-muted)]">{category?.name}</span><span className="block font-semibold leading-snug group-hover:text-[var(--menu-brand)]" style={{ fontFamily: "var(--menu-heading-font)" }}>{name}</span>{desc && <span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-[var(--menu-text-muted)]">{desc}</span>}<span className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wide"><span className={`h-2.5 w-2.5 rounded-sm ${item.diet === "non_veg" ? "bg-red-600" : item.diet === "egg" ? "bg-amber-500" : "bg-emerald-600"}`} aria-hidden="true" /><span>{item.diet === "non_veg" ? "Non-veg" : item.diet === "vegan" ? "Vegan" : item.diet === "egg" ? "Contains egg" : "Veg"}</span>{!item.is_available && <span className="rounded bg-zinc-500/15 px-2 py-1">Sold out</span>}</span></span>
-          <span className="shrink-0 text-right"><span className="block font-black text-[var(--menu-brand)]">{price(priced.final)}</span>{priced.savings > 0 && <><span className="block text-xs text-[var(--menu-text-muted)] line-through">{price(item.base_price)}</span><span className="mt-1 inline-block rounded bg-[var(--menu-brand)]/10 px-2 py-1 text-[10px] font-bold text-[var(--menu-brand)]">{(() => { const pct = activeOffers.find((offer) => offer.discount_type === "percent" && (offer.scope === "all" || offer.targets?.some((target) => target.item_id === item.id || target.category_id === item.category_id))); return pct ? `${pct.discount_value}% off` : `Save ${price(priced.savings)}`; })()}</span></>}</span>
-        </button>;
-      })}</div>}
+      {visible.length === 0 ? <p className="rounded-xl border border-[var(--menu-border)] p-8 text-center">No dishes match these filters.</p> : <div className="space-y-7">{visibleGroups.map(({ category, items: groupItems }) => <section key={category.id} aria-labelledby={`menu-category-${category.id}`}>
+        <h2 id={`menu-category-${category.id}`} className="mb-2 border-b border-[var(--menu-border)] pb-2 text-lg font-bold tracking-tight sm:text-xl" style={{ fontFamily: "var(--menu-heading-font)" }}>{toDisplayCase(lang !== "en" && category.name_i18n?.[lang] ? category.name_i18n[lang] : category.name)}</h2>
+        <div className="grid gap-x-12 lg:grid-cols-2">{groupItems.map((item) => {
+          const priced = computeItemPrice(item.base_price, item.id, item.category_id, activeOffers);
+          const name = lang !== "en" && item.name_i18n?.[lang] ? item.name_i18n[lang] : item.name;
+          const desc = lang !== "en" && item.description_i18n?.[lang] ? item.description_i18n[lang] : item.description;
+          const itemImageUrl = resolveAssetUrl(item.image_url);
+          return <button type="button" key={item.id} onClick={() => setSelected(item)} className="group flex min-h-[82px] w-full items-start gap-3 border-b border-[var(--menu-border)] py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
+            {theme[mode].tokens.density === "comfortable" && itemImageUrl && <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[var(--menu-radius)] bg-[var(--menu-surface)]"><Image src={itemImageUrl} alt="" fill sizes="56px" className="object-cover" /></span>}
+            <span className="min-w-0 flex-1"><span className="block font-semibold leading-snug group-hover:text-[var(--menu-brand)]" style={{ fontFamily: "var(--menu-heading-font)" }}>{name}</span>{desc && <span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-[var(--menu-text-muted)]">{desc}</span>}<span className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wide"><span className={`h-2.5 w-2.5 rounded-sm ${item.diet === "non_veg" ? "bg-red-600" : item.diet === "egg" ? "bg-amber-500" : "bg-emerald-600"}`} aria-hidden="true" /><span>{item.diet === "non_veg" ? "Non-veg" : item.diet === "vegan" ? "Vegan" : item.diet === "egg" ? "Contains egg" : "Veg"}</span>{!item.is_available && <span className="rounded bg-zinc-500/15 px-2 py-1">Sold out</span>}</span></span>
+            <span className="shrink-0 text-right"><span className="block font-black text-[var(--menu-brand)]">{price(priced.final)}</span>{priced.savings > 0 && <><span className="block text-xs text-[var(--menu-text-muted)] line-through">{price(item.base_price)}</span><span className="mt-1 inline-block rounded bg-[var(--menu-brand)]/10 px-2 py-1 text-[10px] font-bold text-[var(--menu-brand)]">{(() => { const pct = activeOffers.find((offer) => offer.discount_type === "percent" && (offer.scope === "all" || offer.targets?.some((target) => target.item_id === item.id || target.category_id === item.category_id))); return pct ? `${pct.discount_value}% off` : `Save ${price(priced.savings)}`; })()}</span></>}</span>
+          </button>;
+        })}</div>
+      </section>)}</div>}
     </main>
     <footer className="mt-12 border-t border-[var(--menu-border)] bg-[var(--menu-surface)]"><div className="mx-auto max-w-6xl space-y-3 px-4 py-8 text-sm text-[var(--menu-text-muted)] sm:px-6"><h2 className="font-bold text-[var(--menu-text)]">Find us</h2>{restaurant.address && <p>{restaurant.address}{restaurant.city ? `, ${restaurant.city}` : ""}</p>}<div className="flex flex-wrap gap-2">{links.map((link) => <a key={link.label} href={link.href} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener noreferrer" : undefined} aria-label={`${link.label} ${restaurant.name}`} className="inline-flex min-h-11 items-center rounded-full border border-[var(--menu-border)] px-4">{link.label}</a>)}</div>{hours.length > 0 && <div><h3 className="font-semibold text-[var(--menu-text)]">Opening hours</h3>{hours.map((hour, i) => <p key={`${i}-${hour}`}>{hour}</p>)}</div>}<p className="border-t border-[var(--menu-border)] pt-4 text-center text-xs">Powered by TapMenu</p></div></footer>
     {wa && theme.features.whatsappButton && !isEmbedded && <a href={wa.href} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${restaurant.name}`} className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"><MessageCircle /></a>}

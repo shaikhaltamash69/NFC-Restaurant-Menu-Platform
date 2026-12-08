@@ -10,12 +10,16 @@ interface OfferAnnouncementProps {
   offers: Offer[];
   restaurantName: string;
   accentColor?: string;
+  accentTextColor?: string;
+  menuTheme?: { text: string; textMuted: string; surface: string; bg: string; border: string };
 }
 
 export function OfferAnnouncement({
   offers,
   restaurantName,
   accentColor,
+  accentTextColor,
+  menuTheme,
 }: OfferAnnouncementProps) {
   const [isOpen, setIsOpen] = React.useState(false);
   const [currentIndex, setCurrentIndex] = React.useState(0);
@@ -76,7 +80,15 @@ export function OfferAnnouncement({
 
   const currentOffer = offers[currentIndex];
   const badge = formatOfferBadge(currentOffer);
-  const themeStyle = accentColor ? ({ "--offer-accent": accentColor } as React.CSSProperties) : undefined;
+  const themeStyle = accentColor ? ({
+    "--offer-accent": accentColor,
+    "--offer-accent-text": accentTextColor ?? "#ffffff",
+    "--menu-text": menuTheme?.text,
+    "--menu-text-muted": menuTheme?.textMuted,
+    "--menu-surface": menuTheme?.surface,
+    "--menu-bg": menuTheme?.bg,
+    "--menu-border": menuTheme?.border,
+  } as React.CSSProperties) : undefined;
 
   return (
     <dialog
@@ -117,21 +129,22 @@ export function OfferAnnouncement({
             </div>
           </div>
 
-          <h2 className="text-center text-xl sm:text-2xl font-bold mb-2">
+          <h2 className="text-center text-xl sm:text-2xl font-bold mb-2" style={{ color: "var(--menu-text, #18181b)" }}>
             🎉 Special Offers!
           </h2>
-          <p className="text-center text-sm text-zinc-600 dark:text-zinc-400 mb-6">
+          <p className="text-center text-sm mb-5" style={{ color: "var(--menu-text-muted, #52525b)" }}>
             Available now at {restaurantName}
           </p>
 
           {/* Offer card with slide animation */}
           <div
             key={currentOffer.id}
-            className="rounded-2xl p-4 shadow-sm border border-[color-mix(in_srgb,var(--offer-accent,#f97316)_18%,var(--menu-border,#e4e4e7))] bg-[var(--menu-bg,#fff)] animate-in fade-in slide-in-from-right-5 duration-500"
+            className="rounded-2xl p-4 shadow-sm border animate-in fade-in slide-in-from-right-5 duration-500"
+            style={{ backgroundColor: "var(--menu-bg, #fff)", color: "var(--menu-text, #18181b)", borderColor: "color-mix(in srgb, var(--offer-accent, #f97316) 18%, var(--menu-border, #e4e4e7))" }}
           >
             {/* Discount badge */}
             <div className="flex items-center justify-between mb-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-white text-sm font-bold shadow-sm" style={{ backgroundColor: "var(--offer-accent, #f97316)" }}>
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-bold shadow-sm" style={{ backgroundColor: "var(--offer-accent, #f97316)", color: "var(--offer-accent-text, #fff)" }}>
                 <Tag className="h-4 w-4" />
                 {badge}
               </div>
@@ -144,17 +157,17 @@ export function OfferAnnouncement({
             </div>
 
             {/* Title and description */}
-            <h3 className="text-lg font-bold text-zinc-900 dark:text-white mb-2">
+            <h3 className="text-lg font-bold mb-2" style={{ color: "var(--menu-text, #18181b)" }}>
               {currentOffer.title}
             </h3>
             {currentOffer.description && (
-              <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-4 line-clamp-2">
+              <p className="text-sm mb-4 line-clamp-2" style={{ color: "var(--menu-text-muted, #52525b)" }}>
                 {currentOffer.description}
               </p>
             )}
 
             {/* Validity */}
-            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-500">
+            <div className="flex items-center gap-2 text-xs" style={{ color: "var(--menu-text-muted, #71717a)" }}>
               <Clock className="h-3.5 w-3.5" />
               <span>
                 Valid until{" "}
@@ -171,7 +184,7 @@ export function OfferAnnouncement({
             {/* Scope info */}
             {currentOffer.scope !== "all" && (
               <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
-                <p className="text-xs text-zinc-500 dark:text-zinc-500">
+                <p className="text-xs" style={{ color: "var(--menu-text-muted, #71717a)" }}>
                   {currentOffer.scope === "category"
                     ? "🎯 Applies to specific categories"
                     : "🎯 Applies to selected items"}
@@ -191,9 +204,10 @@ export function OfferAnnouncement({
                   className={cn(
                     "h-2 rounded-full transition-all duration-300",
                     idx === currentIndex
-                      ? "w-8 bg-orange-500"
+                      ? "w-8"
                       : "w-2 bg-zinc-300 dark:bg-zinc-600 hover:bg-zinc-400 dark:hover:bg-zinc-500"
                   )}
+                  style={idx === currentIndex ? { backgroundColor: "var(--offer-accent, #f97316)" } : undefined}
                 />
               ))}
             </div>
@@ -204,13 +218,13 @@ export function OfferAnnouncement({
             type="button"
             onClick={handleClose}
             className="w-full mt-4 min-h-11 px-6 py-3 rounded-xl text-white font-semibold shadow-sm transition-all duration-200 active:scale-[0.98]"
-            style={{ backgroundColor: "var(--offer-accent, #f97316)" }}
+            style={{ backgroundColor: "var(--offer-accent, #f97316)", color: "var(--offer-accent-text, #fff)" }}
           >
             Browse Menu
           </button>
 
           {/* Footer note */}
-          <p className="text-center text-xs text-zinc-500 dark:text-zinc-500 mt-4">
+          <p className="text-center text-xs mt-4" style={{ color: "var(--menu-text-muted, #71717a)" }}>
             {offers.length > 1
               ? `${offers.length} active offers available`
               : "Look for items with offer badges"}
