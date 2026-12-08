@@ -13,8 +13,24 @@ import { countUnpricedExtractedItems, requiresUnpricedConfirmation } from "../..
 import { createOwnerInvite } from "../../lib/invites";
 import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "../../lib/access-request-links";
 import type { RestaurantStatus } from "../../types/database";
+import { restaurantThemeSchema } from "@/lib/theme-schema";
 
 const IMPERSONATE_COOKIE = "admin_impersonate_restaurant";
+
+export async function updateRestaurantThemeAction(restaurantId: string, input: unknown) {
+  const actor = await requireDeveloperContext();
+  const theme = restaurantThemeSchema.parse(input);
+  const db = getDb();
+  const result = await db.query(
+    `UPDATE public.restaurants SET theme = $1::jsonb, updated_at = NOW() WHERE id = $2 RETURNING slug`,
+    [JSON.stringify(theme), restaurantId],
+  );
+  if (!result.rows.length) throw new Error("Restaurant not found");
+  await logAuditEvent({ actorId: actor.userId, restaurantId, action: "update_theme", entity: "restaurant", entityId: restaurantId, diff: { layout: theme.layout, preset: theme.preset } });
+  await revalidateRestaurantCache(restaurantId);
+  revalidatePath(`/r/${result.rows[0].slug}`);
+  return { ok: true };
+}
 
 async function requireDeveloperContext() {
   const { data: session } = await auth.getSession();

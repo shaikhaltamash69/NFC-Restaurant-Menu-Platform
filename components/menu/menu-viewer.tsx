@@ -28,6 +28,7 @@ import {
 } from "@/lib/pricing";
 import { cn, formatINR } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
   MenuItem,
@@ -69,6 +70,8 @@ export function MenuViewer({
   isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
+  const coverImageUrl = resolveAssetUrl(restaurant.cover_url);
+  const logoImageUrl = resolveAssetUrl(restaurant.logo_url);
 
   const [now, setNow] = React.useState<Date>(() => new Date());
   const [search, setSearch] = React.useState("");
@@ -277,11 +280,12 @@ export function MenuViewer({
     }
   }
 
-  const primaryColor = restaurant.theme?.primary || "#c2410c";
+  const legacyTheme = getLegacyThemeControls(restaurant.theme);
+  const primaryColor = legacyTheme.primary;
   const fontClass =
-    restaurant.theme?.font === "playfair"
+    legacyTheme.font === "playfair"
       ? "font-serif"
-      : restaurant.theme?.font === "plus_jakarta"
+      : legacyTheme.font === "plus_jakarta"
       ? "[font-family:var(--font-plus-jakarta)]"
       : "";
 
@@ -307,10 +311,10 @@ export function MenuViewer({
       {/* Hero / Cover */}
       {!isEmbedded && (
         <header className="relative bg-white dark:bg-zinc-900 border-b border-zinc-200/80 dark:border-zinc-800">
-        {restaurant.cover_url ? (
+        {coverImageUrl ? (
           <div className="relative h-40 sm:h-52 w-full overflow-hidden bg-zinc-200 dark:bg-zinc-800">
             <Image
-              src={resolveAssetUrl(restaurant.cover_url)!}
+              src={coverImageUrl}
               alt={`${restaurant.name} cover`}
               fill
               priority
@@ -332,9 +336,9 @@ export function MenuViewer({
           <div className="relative -mt-10 flex items-end justify-between gap-3">
             <div className="flex items-end gap-3 min-w-0">
               <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-4 border-white dark:border-zinc-900 bg-white dark:bg-zinc-800 shadow-md flex items-center justify-center">
-                {restaurant.logo_url ? (
+                {logoImageUrl ? (
                   <Image
-                    src={resolveAssetUrl(restaurant.logo_url)!}
+                    src={logoImageUrl}
                     alt={`${restaurant.name} logo`}
                     fill
                     sizes="80px"

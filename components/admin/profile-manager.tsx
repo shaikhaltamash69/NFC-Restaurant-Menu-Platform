@@ -26,11 +26,11 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   AuditLog,
   Restaurant,
   RestaurantMember,
-  RestaurantTheme,
   UserRole,
 } from "@/types/database";
 
@@ -84,12 +84,9 @@ export function ProfileManager({
   const [coverUrl, setCoverUrl] = React.useState<string | null>(
     restaurant.cover_url
   );
-  const [primaryColor, setPrimaryColor] = React.useState(
-    restaurant.theme?.primary || "#c2410c"
-  );
-  const [font, setFont] = React.useState<RestaurantTheme["font"]>(
-    restaurant.theme?.font || "inter"
-  );
+  const legacyThemeControls = getLegacyThemeControls(restaurant.theme);
+  const [primaryColor, setPrimaryColor] = React.useState(legacyThemeControls.primary);
+  const [font, setFont] = React.useState<"inter" | "plus_jakarta" | "playfair" | "dm_sans">(legacyThemeControls.font);
   const [showSoldOut, setShowSoldOut] = React.useState(restaurant.show_sold_out);
 
   const [staffEmail, setStaffEmail] = React.useState("");
@@ -431,7 +428,7 @@ export function ProfileManager({
                   id="rest-font"
                   disabled={isStaffOnly}
                   value={font}
-                  onChange={(e) => setFont(e.target.value as RestaurantTheme["font"])}
+                  onChange={(e) => setFont(e.target.value as typeof font)}
                 >
                   <option value="inter">Inter (Clean Modern)</option>
                   <option value="plus_jakarta">Plus Jakarta Sans (Warm Bistro)</option>

@@ -8,9 +8,10 @@ import type { Offer } from "@/types/database";
 interface OfferCarouselProps {
   offers: Offer[];
   now: Date; // Parent passes now to avoid hydration mismatch
+  brandColor?: string;
 }
 
-export function OfferCarousel({ offers, now }: OfferCarouselProps) {
+export function OfferCarousel({ offers, now, brandColor }: OfferCarouselProps) {
   const [currentTime, setCurrentTime] = React.useState(now);
 
   // Update countdown every second for offers ending within 24h
@@ -96,13 +97,17 @@ export function OfferCarousel({ offers, now }: OfferCarouselProps) {
               className={`flex-shrink-0 w-[85%] sm:w-80 p-4 rounded-2xl bg-gradient-to-br from-brand/10 via-brand-soft to-brand/5 border border-brand/30 shadow-sm snap-start ${
                 offers.length >= 2 ? "lg:w-auto lg:flex-1 lg:max-w-sm" : ""
               }`}
+              style={brandColor ? {
+                background: `linear-gradient(135deg, color-mix(in srgb, ${brandColor} 12%, transparent), color-mix(in srgb, ${brandColor} 4%, transparent))`,
+                borderColor: `color-mix(in srgb, ${brandColor} 35%, transparent)`,
+              } : undefined}
             >
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2">
-                  <div className="p-1.5 rounded-lg bg-brand/10">
-                    <Tag className="h-4 w-4 text-brand" />
+                  <div className="p-1.5 rounded-lg bg-brand/10" style={brandColor ? { backgroundColor: `color-mix(in srgb, ${brandColor} 12%, transparent)` } : undefined}>
+                    <Tag className="h-4 w-4 text-brand" style={brandColor ? { color: brandColor } : undefined} />
                   </div>
-                  <span className="font-bold text-brand text-lg">{badge}</span>
+                  <span className="font-bold text-brand text-lg" style={brandColor ? { color: brandColor } : undefined}>{badge}</span>
                 </div>
                 {countdown}
               </div>

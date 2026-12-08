@@ -8,10 +8,10 @@ export type OfferScope = "all" | "category" | "items";
 export type TapSource = "nfc" | "qr" | "direct";
 export type UploadStatus = "uploaded" | "processing" | "extracted" | "imported" | "failed";
 
-export interface RestaurantTheme {
+export type RestaurantTheme = import("@/lib/theme-schema").RestaurantTheme | {
   primary: string;
   font: "inter" | "plus_jakarta" | "playfair" | "dm_sans";
-}
+};
 
 export interface Profile {
   id: string;

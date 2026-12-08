@@ -18,6 +18,7 @@ import { isOfferActiveAt } from "@/lib/pricing";
 import { toDisplayCase } from "@/lib/utils";
 import { getRestaurantLinks } from "@/lib/menu-links";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
   MenuItem,
@@ -37,6 +38,8 @@ export function MenuViewerRedesign({
   isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
+  const coverImageUrl = resolveAssetUrl(restaurant.cover_url);
+  const logoImageUrl = resolveAssetUrl(restaurant.logo_url);
   const contactLinks = getRestaurantLinks(restaurant);
   const openingHours = Object.values(restaurant.opening_hours ?? {}).filter(Boolean);
   const compactLinkLabel = (label: string) => label === "Directions" ? "Map" : label === "Website" ? "Site" : label;
@@ -299,7 +302,7 @@ export function MenuViewerRedesign({
     }
   };
 
-  const primaryColor = restaurant.theme?.primary || "#c2410c";
+  const primaryColor = getLegacyThemeControls(restaurant.theme).primary;
 
   React.useEffect(() => {
     document.documentElement.style.setProperty("--brand", primaryColor);
@@ -337,10 +340,10 @@ export function MenuViewerRedesign({
 
       {/* Hero with data-hero attribute for IntersectionObserver */}
       <div data-hero className="relative">
-        {restaurant.cover_url ? (
+        {coverImageUrl ? (
           <div className="relative h-32 sm:h-48 lg:h-72 w-full overflow-hidden">
             <Image
-              src={resolveAssetUrl(restaurant.cover_url)!}
+              src={coverImageUrl}
               alt=""
               fill
               priority
@@ -361,10 +364,10 @@ export function MenuViewerRedesign({
           {/* Logo overlaps cover with -mt-10 */}
           <div className="relative -mt-10">
             <div className="relative h-20 w-20 shrink-0 rounded-2xl border-4 border-background bg-surface shadow-lg overflow-hidden mb-4 p-2">
-              {restaurant.logo_url ? (
+              {logoImageUrl ? (
                 <div className="relative w-full h-full">
                   <Image
-                    src={resolveAssetUrl(restaurant.logo_url)!}
+                    src={logoImageUrl}
                     alt=""
                     fill
                     sizes="80px"
