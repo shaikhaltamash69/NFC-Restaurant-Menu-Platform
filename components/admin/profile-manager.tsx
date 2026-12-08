@@ -99,6 +99,7 @@ export function ProfileManager({
   const [msg, setMsg] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [uploadErrorCode, setUploadErrorCode] = React.useState<string | null>(null);
+  const [uploadErrorDetail, setUploadErrorDetail] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [showPreview, setShowPreview] = React.useState(false);
 
@@ -109,6 +110,7 @@ export function ProfileManager({
     setUploading(true);
     setError(null);
     setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     try {
       const url = await uploadRestaurantImage(restaurant.id, kind, file);
       if (kind === "logos") setLogoUrl(url);
@@ -116,6 +118,7 @@ export function ProfileManager({
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
       setUploadErrorCode(err instanceof ImageUploadError ? err.code : null);
+      setUploadErrorDetail(err instanceof ImageUploadError ? err.detail ?? null : null);
     } finally {
       setUploading(false);
     }
@@ -125,6 +128,7 @@ export function ProfileManager({
     setUploading(true);
     setError(null);
     setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     try {
       const currentKey = kind === "logos" ? logoUrl : coverUrl;
       await removeRestaurantImageAction({
@@ -147,6 +151,7 @@ export function ProfileManager({
     setMsg(null);
     setError(null);
     setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     setFieldErrors({});
     try {
       const result = await updateRestaurantProfileAction({
@@ -283,6 +288,7 @@ export function ProfileManager({
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
           {uploadErrorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {uploadErrorCode}</p>}
+          {uploadErrorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{uploadErrorDetail}</p>}
         </div>
       )}
       {msg && (

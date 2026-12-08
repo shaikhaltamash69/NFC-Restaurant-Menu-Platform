@@ -4,7 +4,7 @@ import { uploadRestaurantImageAction } from "@/app/actions/upload";
 import { compressImage } from "@/lib/client-image";
 
 export class ImageUploadError extends Error {
-  constructor(message: string, readonly code: string) {
+  constructor(message: string, readonly code: string, readonly detail?: string) {
     super(message);
     this.name = "ImageUploadError";
   }
@@ -36,6 +36,6 @@ export async function uploadRestaurantImage(
     fileName: compressed.name,
     mimeType: compressed.type,
   });
-  if ("error" in result) throw new ImageUploadError(result.error, result.code);
+  if ("error" in result) throw new ImageUploadError(result.error, result.code, result.detail);
   return result.key;
 }

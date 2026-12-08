@@ -108,6 +108,7 @@ export function MenuManager({
   const [uploadingImage, setUploadingImage] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [uploadErrorCode, setUploadErrorCode] = React.useState<string | null>(null);
+  const [uploadErrorDetail, setUploadErrorDetail] = React.useState<string | null>(null);
 
   function openNewCategory() {
     setEditingCat(null);
@@ -241,12 +242,14 @@ export function MenuManager({
     setUploadingImage(true);
     setError(null);
     setUploadErrorCode(null);
+    setUploadErrorDetail(null);
     try {
       const url = await uploadRestaurantImage(restaurantId, "items", file);
       setItemImageUrl(url);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Image upload failed");
       setUploadErrorCode(err instanceof ImageUploadError ? err.code : null);
+      setUploadErrorDetail(err instanceof ImageUploadError ? err.detail ?? null : null);
     } finally {
       setUploadingImage(false);
     }
@@ -413,6 +416,7 @@ export function MenuManager({
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
           {uploadErrorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {uploadErrorCode}</p>}
+          {uploadErrorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{uploadErrorDetail}</p>}
         </div>
       )}
 

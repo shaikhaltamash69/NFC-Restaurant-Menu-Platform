@@ -78,10 +78,12 @@ export function DevRestaurantsClient({
     try {
       const response = await fetch("/api/dev/storage-check", { method: "POST" });
       const result = await response.json();
-      setStorageCheckResult(
-        `PUT ${result.putStatus ?? "—"} · GET ${result.getStatus ?? "—"} · DELETE ${result.deleteStatus ?? "—"}` +
-        (result.errorCode ? ` · Code: ${result.errorCode}` : " · Storage check passed")
-      );
+      setStorageCheckResult(JSON.stringify({
+        menuUploads: result.menuUploads,
+        restaurantAssets: result.restaurantAssets,
+        errorCode: result.errorCode,
+        storageEnv: result.storageEnv,
+      }, null, 2));
     } catch {
       setStorageCheckResult("Storage check request failed. Reload and try again.");
     } finally {
@@ -178,7 +180,7 @@ export function DevRestaurantsClient({
           </Button>
         </div>
       </div>
-      {storageCheckResult && <p role="status" className="text-sm text-zinc-600 dark:text-zinc-300">{storageCheckResult}</p>}
+      {storageCheckResult && <pre role="status" className="overflow-x-auto whitespace-pre-wrap rounded-lg border border-zinc-200 p-3 text-xs text-zinc-600 dark:border-zinc-800 dark:text-zinc-300">{storageCheckResult}</pre>}
 
       {ownerInvite && (
         <section

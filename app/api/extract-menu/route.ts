@@ -5,8 +5,7 @@ import { extractMenuFromImage, computeFileHash } from "@/lib/menu-extraction";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { uploadMenuFile } from "@/lib/storage";
 import { sanitizeFilename } from "@/lib/utils";
-import { getStorageDiagnosticCode, sanitizedError } from "@/lib/safe-diagnostics";
-import { StorageRequestError } from "@/lib/safe-diagnostics";
+import { getStorageDiagnosticCode, sanitizedError, sanitizedErrorDetail, StorageRequestError } from "@/lib/safe-diagnostics";
 
 export const maxDuration = 60;
 
@@ -142,6 +141,7 @@ export async function POST(request: NextRequest) {
       const message = err instanceof Error ? err.message : "Re-extraction failed";
       const code = extractionErrorCode(err, retryStage);
       const safeError = sanitizedError(err);
+      const detail = sanitizedErrorDetail(err);
       console.error("[Menu Re-Extraction Error]", { uploadId, code, error: safeError });
       
       await db.query(
@@ -156,14 +156,14 @@ export async function POST(request: NextRequest) {
           message.includes("unavailable") ||
           message.includes("busy")) {
         return NextResponse.json(
-          { error: "AI service is busy. Please retry in a minute.", code },
+          { error: "AI service is busy. Please retry in a minute.", code, detail },
           { status: 503 }
         );
       }
       
       // Other errors
       return NextResponse.json(
-        { error: "Extraction failed. Please try again.", code },
+        { error: "Extraction failed. Please try again.", code, detail },
         { status: 500 }
       );
     }
@@ -176,7 +176,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const code = "BODY_TOO_LARGE";
     console.error("[Menu Extraction Error]", { code, error: sanitizedError(error) });
-    return NextResponse.json({ error: "Upload request could not be read. Try an image under 4 MB.", code }, { status: 413 });
+    return NextResponse.json({ error: "Upload request could not be read. Try an image under 4 MB.", code, detail: sanitizedErrorDetail(error) }, { status: 413 });
   }
   const restaurantId = String(formData.get("restaurantId") ?? "");
   const file = formData.get("file");
@@ -201,6 +201,7 @@ export async function POST(request: NextRequest) {
         ? "PDF exceeds 4MB limit. Try compressing it or extracting pages."
         : "Image exceeds 4MB limit.",
         code: "BODY_TOO_LARGE",
+        detail: file.type === "application/pdf" ? "Maximum PDF size is 4 MB." : "Maximum image size is 4 MB.",
       },
       { status: 400 }
     );
@@ -254,6 +255,7 @@ export async function POST(request: NextRequest) {
       err instanceof Error ? err.message : "Menu extraction failed";
     const code = extractionErrorCode(err, stage);
     const safeError = sanitizedError(err);
+    const detail = sanitizedErrorDetail(err);
     console.error("[Menu Extraction Error]", {
       uploadId,
       code,
@@ -274,14 +276,14 @@ export async function POST(request: NextRequest) {
         message.includes("unavailable") ||
         message.includes("busy")) {
       return NextResponse.json(
-          { error: "AI service is busy. Please retry in a minute.", code },
+        { error: "AI service is busy. Please retry in a minute.", code, detail },
         { status: 503 }
       );
     }
     
     // Other errors
     return NextResponse.json(
-        { error: "Extraction failed. Please try again.", code },
+      { error: "Extraction failed. Please try again.", code, detail },
       { status: 500 }
     );
   }

@@ -63,6 +63,7 @@ export function DigitizationStudio({
   const [message, setMessage] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [errorCode, setErrorCode] = React.useState<string | null>(null);
+  const [errorDetail, setErrorDetail] = React.useState<string | null>(null);
 
   const existingNames = React.useMemo(
     () => new Set(existingItems.map((i) => i.name.trim().toLowerCase())),
@@ -74,6 +75,7 @@ export function DigitizationStudio({
     setExtracting(true);
     setError(null);
     setErrorCode(null);
+    setErrorDetail(null);
     setMessage(null);
 
     try {
@@ -105,18 +107,20 @@ export function DigitizationStudio({
           method: "POST",
           body: formData,
         });
-        let json: { code?: string; error?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+        let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
         try {
           json = await res.json();
         } catch {
           const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
           setErrorCode(code);
+          setErrorDetail(null);
           throw new Error(res.status === 413
             ? "Upload request is too large. Choose a smaller file."
             : "The extraction service returned an unreadable response.");
         }
         if (!res.ok) {
           setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+          setErrorDetail(typeof json.detail === "string" ? json.detail : null);
           throw new Error(typeof json.error === "string" ? json.error : "Extraction failed");
         }
         if (json.signedUrl) lastSignedUrl = json.signedUrl;
@@ -313,6 +317,7 @@ export function DigitizationStudio({
         <div className="rounded-xl border border-red-200 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
           {error}
           {errorCode && <p className="mt-1 text-xs text-red-600/80 dark:text-red-300/70">Code: {errorCode}</p>}
+          {errorDetail && <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{errorDetail}</p>}
         </div>
       )}
       {message && (
@@ -560,24 +565,27 @@ export function DigitizationStudio({
                             setExtracting(true);
                             setError(null);
                             setErrorCode(null);
+                            setErrorDetail(null);
                             try {
                               const res = await fetch("/api/extract-menu", {
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ uploadId: u.id }),
                               });
-                              let json: { code?: string; error?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
+                              let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu };
                               try {
                                 json = await res.json();
                               } catch {
                                 const code = res.status === 413 ? "BODY_TOO_LARGE" : "EXTRACTION_RESPONSE_INVALID";
                                 setErrorCode(code);
+                                setErrorDetail(null);
                                 throw new Error(res.status === 413
                                   ? "Upload request is too large. Choose a smaller file."
                                   : "The extraction service returned an unreadable response.");
                               }
                               if (!res.ok) {
                                 setErrorCode(typeof json.code === "string" ? json.code : "EXTRACTION_FAILED");
+                                setErrorDetail(typeof json.detail === "string" ? json.detail : null);
                                 throw new Error(typeof json.error === "string" ? json.error : "Re-extraction failed");
                               }
                               setPreviewUrl(json.signedUrl || u.file_url);

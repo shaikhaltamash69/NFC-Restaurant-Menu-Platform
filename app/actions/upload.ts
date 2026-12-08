@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { uploadRestaurantImage } from "@/lib/storage";
 import { sanitizeFilename } from "@/lib/utils";
 import { imageBytesMatchMime, imageExtension } from "@/lib/image-validation";
-import { getStorageDiagnosticCode, sanitizedError } from "@/lib/safe-diagnostics";
+import { getStorageDiagnosticCode, sanitizedError, sanitizedErrorDetail } from "@/lib/safe-diagnostics";
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
 
@@ -15,7 +15,7 @@ export async function uploadRestaurantImageAction(input: {
   fileData: string; // base64 data URL
   fileName: string;
   mimeType: string;
-}): Promise<{ key: string } | { error: string; code: string }> {
+}): Promise<{ key: string } | { error: string; code: string; detail?: string }> {
   // Check auth
   const { data: session } = await auth.getSession();
   if (!session?.user) {
@@ -86,6 +86,6 @@ export async function uploadRestaurantImageAction(input: {
   } catch (error) {
     const code = getStorageDiagnosticCode(error, "PUT");
     console.error("[Upload Error]", { code, error: sanitizedError(error) });
-    return { error: "Image upload failed. Please try again.", code };
+    return { error: "Image upload failed. Please try again.", code, detail: sanitizedErrorDetail(error) };
   }
 }

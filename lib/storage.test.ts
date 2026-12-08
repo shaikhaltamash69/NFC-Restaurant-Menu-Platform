@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getMenuFileUrl,
   getPresignedUploadUrl,
+  getStorageEnvDiagnostics,
+  normalizeStorageEnvValue,
   runMenuStorageCheck,
   uploadMenuFile,
 } from "./storage";
@@ -26,23 +28,53 @@ afterEach(() => {
 });
 
 describe("Neon Object Storage presigned URLs", () => {
+  it("trims trailing whitespace, removes one matching quote pair, and validates HTTPS endpoints", async () => {
+    expect(normalizeStorageEnvValue("https://storage.example.invalid/\n")).toBe("https://storage.example.invalid/");
+    expect(normalizeStorageEnvValue('  "https://storage.example.invalid/"  ')).toBe("https://storage.example.invalid/");
+    process.env.AWS_ENDPOINT_URL_S3 = "storage.example.invalid";
+    process.env.AWS_ACCESS_KEY_ID = "test-access-key";
+    process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
+    await expect(getPresignedUploadUrl("test.jpg")).rejects.toThrow("valid HTTPS URL");
+  });
+
+  it("uses normalized HTTPS endpoint and diagnostics reveal metadata only", async () => {
+    process.env.AWS_ENDPOINT_URL_S3 = ' "https://storage.example.invalid///"\n';
+    process.env.AWS_ACCESS_KEY_ID = " test-access-key\n";
+    process.env.AWS_SECRET_ACCESS_KEY = "'test-secret-key' ";
+    const url = new URL((await getPresignedUploadUrl("test.jpg")).url);
+    expect(url.origin).toBe("https://storage.example.invalid");
+    expect(url.pathname).toBe("/restaurant-assets/test.jpg");
+    const diagnostics = getStorageEnvDiagnostics();
+    expect(diagnostics.AWS_ENDPOINT_URL_S3).toMatchObject({
+      present: true, leadingWhitespace: true, trailingWhitespace: true, leadingQuote: false, trailingQuote: false,
+    });
+    expect(JSON.stringify(diagnostics)).not.toContain("storage.example.invalid");
+    expect(JSON.stringify(diagnostics)).not.toContain("test-secret-key");
+  });
+
   it("checks the private storage PUT, GET, content, and DELETE without returning object data", async () => {
     process.env.AWS_ENDPOINT_URL_S3 = "https://storage.example.invalid";
     process.env.AWS_ACCESS_KEY_ID = "test-access-key";
     process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
     const content = new TextEncoder().encode("tapmenu storage diagnostic\n".padEnd(1024, "."));
     const methods: string[] = [];
+    const paths: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(input, init);
       methods.push(request.method);
+      paths.push(new URL(request.url).pathname);
       if (request.method === "GET") return new Response(content, { status: 200 });
       return new Response(null, { status: request.method === "PUT" ? 200 : 204 });
     }));
 
     await expect(runMenuStorageCheck()).resolves.toEqual({
-      putStatus: 200, getStatus: 200, deleteStatus: 204, errorCode: null,
+      menuUploads: { putStatus: 200, getStatus: 200, deleteStatus: 204, errorCode: null },
+      restaurantAssets: { putStatus: 200, getStatus: 200, deleteStatus: 204, errorCode: null },
+      errorCode: null,
     });
-    expect(methods).toEqual(["PUT", "GET", "DELETE"]);
+    expect(methods).toEqual(["PUT", "GET", "DELETE", "PUT", "GET", "DELETE"]);
+    expect(paths.some((path) => path.startsWith("/menu-uploads/diagnostic/"))).toBe(true);
+    expect(paths.some((path) => path.startsWith("/restaurant-assets/diagnostic/"))).toBe(true);
   });
 
   it("returns a status code without exposing a failed storage response body", async () => {
@@ -51,7 +83,9 @@ describe("Neon Object Storage presigned URLs", () => {
     process.env.AWS_SECRET_ACCESS_KEY = "test-secret-key";
     vi.stubGlobal("fetch", vi.fn(async () => new Response("secret response body", { status: 403 })));
     await expect(runMenuStorageCheck()).resolves.toEqual({
-      putStatus: 403, getStatus: null, deleteStatus: null, errorCode: "STORAGE_PUT_403",
+      menuUploads: { putStatus: 403, getStatus: 403, deleteStatus: 403, errorCode: "STORAGE_PUT_403" },
+      restaurantAssets: { putStatus: 403, getStatus: 403, deleteStatus: 403, errorCode: "STORAGE_PUT_403" },
+      errorCode: "STORAGE_PUT_403",
     });
   });
 

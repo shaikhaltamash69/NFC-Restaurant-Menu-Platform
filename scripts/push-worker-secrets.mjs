@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { normalizeSecretValue } from "./normalize-secret.mjs";
 
 // Keep this allowlist aligned with secret-valued entries in .dev.vars.example.
 // Public configuration (URL, region, model names, feature switches) stays in Wrangler vars.
@@ -20,7 +21,7 @@ const secretNames = [
 ];
 
 const values = Object.fromEntries(secretNames
-  .map((name) => [name, process.env[name] ?? ""])
+  .map((name) => [name, normalizeSecretValue(process.env[name])])
   .filter(([, value]) => value.length > 0));
 const skipped = secretNames.filter((name) => !values[name]);
 

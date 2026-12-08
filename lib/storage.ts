@@ -1,5 +1,9 @@
 import { AwsClient, AwsV4Signer } from "aws4fetch";
-import { getStorageDiagnosticCode, StorageRequestError } from "./safe-diagnostics";
+import {
+  getStorageDiagnosticCode,
+  StorageConfigurationError,
+  StorageRequestError,
+} from "./safe-diagnostics";
 
 type StorageBucket = "restaurant-assets" | "menu-uploads";
 const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
@@ -17,20 +21,56 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
+export function normalizeStorageEnvValue(value: string | undefined) {
+  let normalized = value?.trim() ?? "";
+  if (normalized.length >= 2 &&
+      ((normalized.startsWith('"') && normalized.endsWith('"')) ||
+       (normalized.startsWith("'") && normalized.endsWith("'")))) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+  return normalized;
+}
+
+export function getStorageEnvDiagnostics() {
+  const names = ["AWS_ENDPOINT_URL_S3", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_REGION", "NEON_STORAGE_REGION"] as const;
+  return Object.fromEntries(names.map((name) => {
+    const value = process.env[name] ?? "";
+    return [name, {
+      present: value.length > 0,
+      length: value.length,
+      leadingWhitespace: /^\s/.test(value),
+      trailingWhitespace: /\s$/.test(value),
+      leadingQuote: /^["']/.test(value),
+      trailingQuote: /["']$/.test(value),
+    }];
+  }));
+}
+
 function getStorageConfig() {
-  const endpoint = process.env.AWS_ENDPOINT_URL_S3;
-  const accessKeyId = process.env.AWS_ACCESS_KEY_ID;
-  const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
-  if (!endpoint) throw new Error("AWS_ENDPOINT_URL_S3 is not configured");
+  const endpointValue = normalizeStorageEnvValue(process.env.AWS_ENDPOINT_URL_S3);
+  const accessKeyId = normalizeStorageEnvValue(process.env.AWS_ACCESS_KEY_ID);
+  const secretAccessKey = normalizeStorageEnvValue(process.env.AWS_SECRET_ACCESS_KEY);
+  if (!endpointValue) throw new Error("AWS_ENDPOINT_URL_S3 is not configured");
   if (!accessKeyId || !secretAccessKey) {
     throw new Error("Neon Object Storage credentials are not configured");
   }
 
+  let endpointUrl: URL;
+  try {
+    endpointUrl = new URL(endpointValue);
+  } catch {
+    throw new StorageConfigurationError("AWS_ENDPOINT_URL_S3 must be a valid HTTPS URL");
+  }
+  if (endpointUrl.protocol !== "https:" || !endpointUrl.hostname || endpointUrl.username || endpointUrl.password) {
+    throw new StorageConfigurationError("AWS_ENDPOINT_URL_S3 must use HTTPS and contain a valid host");
+  }
+
   return {
-    endpoint: endpoint.replace(/\/$/, ""),
+    endpoint: endpointUrl.toString().replace(/\/+$/, ""),
     accessKeyId,
     secretAccessKey,
-    region: process.env.AWS_REGION || process.env.NEON_STORAGE_REGION || "us-east-1",
+    region: normalizeStorageEnvValue(process.env.AWS_REGION) ||
+      normalizeStorageEnvValue(process.env.NEON_STORAGE_REGION) || "us-east-1",
   };
 }
 
@@ -88,8 +128,7 @@ async function requestObject(
   return response;
 }
 
-/** Developer-only probe for private menu upload/read/delete connectivity. */
-export async function runMenuStorageCheck() {
+async function runBucketStorageCheck(bucket: StorageBucket) {
   const key = `diagnostic/${crypto.randomUUID()}.txt`;
   let putStatus: number | null = null;
   let getStatus: number | null = null;
@@ -97,17 +136,16 @@ export async function runMenuStorageCheck() {
   let errorCode: string | null = null;
   const content = new TextEncoder().encode("tapmenu storage diagnostic\n".padEnd(1024, "."));
   try {
-    putStatus = (await requestObject("menu-uploads", key, "PUT", {
+    putStatus = (await requestObject(bucket, key, "PUT", {
       body: toArrayBuffer(content),
       contentType: "text/plain",
     })).status;
   } catch (error) {
     putStatus = error instanceof StorageRequestError ? error.status ?? null : null;
     errorCode = getStorageDiagnosticCode(error, "PUT");
-    return { putStatus, getStatus, deleteStatus, errorCode };
   }
   try {
-    const downloaded = await requestObject("menu-uploads", key, "GET");
+    const downloaded = await requestObject(bucket, key, "GET");
     getStatus = downloaded.status;
     const received = new Uint8Array(await downloaded.arrayBuffer());
     if (received.length !== content.length || received.some((byte, index) => byte !== content[index])) {
@@ -115,15 +153,26 @@ export async function runMenuStorageCheck() {
     }
   } catch (error) {
     getStatus = error instanceof StorageRequestError ? error.status ?? null : null;
-    errorCode = getStorageDiagnosticCode(error, "GET");
+    errorCode ??= getStorageDiagnosticCode(error, "GET");
   }
   try {
-    deleteStatus = (await requestObject("menu-uploads", key, "DELETE")).status;
+    deleteStatus = (await requestObject(bucket, key, "DELETE")).status;
   } catch (error) {
     deleteStatus = error instanceof StorageRequestError ? error.status ?? null : null;
     errorCode ??= getStorageDiagnosticCode(error, "DELETE");
   }
   return { putStatus, getStatus, deleteStatus, errorCode };
+}
+
+/** Developer-only probes of both private menu uploads and public restaurant assets. */
+export async function runMenuStorageCheck() {
+  const menuUploads = await runBucketStorageCheck("menu-uploads");
+  const restaurantAssets = await runBucketStorageCheck("restaurant-assets");
+  return {
+    menuUploads,
+    restaurantAssets,
+    errorCode: menuUploads.errorCode ?? restaurantAssets.errorCode,
+  };
 }
 
 async function presignedUrl(
