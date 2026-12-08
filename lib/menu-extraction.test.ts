@@ -35,15 +35,17 @@ describe("menu extraction & CSV parser", () => {
   it("returns sanitized provider attempts and identifies the successful vision model", async () => {
     vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
     vi.stubEnv("GEMINI_MODEL", "gemini-test-model");
+    vi.stubEnv("GEMINI_FALLBACK_MODELS", "");
     vi.stubEnv("GEMINI_FALLBACK_MODEL", "gemini-test-model");
     vi.stubEnv("GROQ_API_KEY", "test-groq-key");
     vi.stubEnv("AI_PROVIDER", "");
     vi.stubEnv("NODE_ENV", "test");
-    vi.stubGlobal("fetch", vi.fn()
+    const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response("private response body", { status: 401 }))
       .mockResolvedValueOnce(Response.json({
         choices: [{ message: { content: JSON.stringify({ categories: [{ name: "Mains", items: [{ name: "Dal", price: null }] }] }) } }],
-      })));
+      }));
+    vi.stubGlobal("fetch", fetchMock);
 
     const { extractMenuFromImage } = await import("./menu-extraction");
     const result = await extractMenuFromImage({
@@ -54,10 +56,14 @@ describe("menu extraction & CSV parser", () => {
 
     expect(result.provider).toBe("qwen/qwen3.8-27b");
     expect(result.attempt).toBe(1);
-    expect(result.attempts).toEqual([
+    expect(result.attempts).toMatchObject([
       { provider: "gemini-test-model", attempt: 1, outcome: "http_401" },
       { provider: "qwen/qwen3.8-27b", attempt: 1, outcome: "http_200_success" },
     ]);
+    expect(result.attempts.every(({ latencyMs }) => latencyMs >= 0)).toBe(true);
+    const groqBody = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(groqBody.reasoning_effort).toBe("none");
+    expect(groqBody.response_format).toEqual({ type: "json_object" });
     expect(result.menu.categories[0].items[0].price).toBe(0);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -81,8 +87,8 @@ describe("menu extraction & CSV parser", () => {
     const first = await extractMenuFromImage(input);
     const second = await extractMenuFromImage(input);
 
-    expect(first.attempts[0]).toEqual({ provider: "gemini-missing-cooldown-test", attempt: 1, outcome: "http_404" });
-    expect(second.attempts[0]).toEqual({ provider: "gemini-missing-cooldown-test", attempt: 0, outcome: "http_404_cached" });
+    expect(first.attempts[0]).toMatchObject({ provider: "gemini-missing-cooldown-test", attempt: 1, outcome: "http_404" });
+    expect(second.attempts[0]).toMatchObject({ provider: "gemini-missing-cooldown-test", attempt: 0, outcome: "http_404_cached", latencyMs: 0 });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -108,6 +114,62 @@ describe("menu extraction & CSV parser", () => {
     expect(result.provider).toBe("gemini-retry-503-test");
     expect(result.attempts.map(({ outcome }) => outcome)).toEqual(["http_503", "http_200_success"]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("uses the documented lowest thinking field for Gemini 3 and 2.5 models", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+    vi.stubEnv("GEMINI_MODEL", "gemini-3.8-flash");
+    vi.stubEnv("GEMINI_FALLBACK_MODELS", "gemini-2.5-flash");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("AI_PROVIDER", "");
+    vi.stubEnv("NODE_ENV", "test");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("ignored", { status: 401 }))
+      .mockResolvedValueOnce(new Response("ignored", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { extractMenuFromImage, MenuExtractionFailedError } = await import("./menu-extraction");
+    await expect(extractMenuFromImage({ bytes: new Uint8Array([9]), mimeType: "image/jpeg", filename: "thinking.jpg" }))
+      .rejects.toBeInstanceOf(MenuExtractionFailedError);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string).generationConfig.thinkingConfig)
+      .toEqual({ thinkingLevel: "LOW" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body as string).generationConfig.thinkingConfig)
+      .toEqual({ thinkingBudget: 0 });
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("tries configured Gemini fallbacks in order before Groq and skips a duplicate primary", async () => {
+    vi.stubEnv("GEMINI_API_KEY", "test-gemini-key");
+    vi.stubEnv("GEMINI_MODEL", "gemini-primary-test");
+    vi.stubEnv("GEMINI_FALLBACK_MODELS", "gemini-3.5-flash-one, gemini-3.5-flash-two, gemini-primary-test");
+    vi.stubEnv("GEMINI_FALLBACK_MODEL", "");
+    vi.stubEnv("GROQ_API_KEY", "test-groq-key");
+    vi.stubEnv("AI_PROVIDER", "");
+    vi.stubEnv("NODE_ENV", "test");
+    const valid = Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify({ categories: [{ name: "Mains", items: [{ name: "Dal", price: 10 }] }] }) }] } }] });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("ignored", { status: 401 }))
+      .mockResolvedValueOnce(new Response("ignored", { status: 503 }))
+      .mockResolvedValueOnce(new Response("ignored", { status: 503 }))
+      .mockResolvedValueOnce(valid);
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { extractMenuFromImage } = await import("./menu-extraction");
+    const result = await extractMenuFromImage({ bytes: new Uint8Array([8]), mimeType: "image/jpeg", filename: "fallback.jpg" });
+
+    expect(result.provider).toBe("gemini-3.5-flash-two");
+    expect(result.attempts.map(({ provider, outcome }) => [provider, outcome])).toEqual([
+      ["gemini-primary-test", "http_401"],
+      ["gemini-3.5-flash-one", "http_503"],
+      ["gemini-3.5-flash-one", "http_503"],
+      ["gemini-3.5-flash-two", "http_200_success"],
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    const requestBody = JSON.parse(fetchMock.mock.calls[3][1].body as string);
+    expect(requestBody.generationConfig.thinkingConfig).toEqual({ thinkingLevel: "MINIMAL" });
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });

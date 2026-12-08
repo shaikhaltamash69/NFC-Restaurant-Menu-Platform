@@ -73,6 +73,7 @@ export function DevRestaurantsClient({
   const [storageCheckResult, setStorageCheckResult] = React.useState<string | null>(null);
   const [aiCheckRunning, setAiCheckRunning] = React.useState(false);
   const [aiCheckResult, setAiCheckResult] = React.useState<string | null>(null);
+  const [aiMatrixRunning, setAiMatrixRunning] = React.useState(false);
 
   async function runStorageCheck() {
     setStorageCheckRunning(true);
@@ -104,6 +105,20 @@ export function DevRestaurantsClient({
       setAiCheckResult("AI check request failed. Reload and try again.");
     } finally {
       setAiCheckRunning(false);
+    }
+  }
+
+  async function runAiCandidateMatrix() {
+    setAiMatrixRunning(true);
+    setAiCheckResult(null);
+    try {
+      const response = await fetch("/api/dev/ai-check", { method: "POST", cache: "no-store" });
+      const result = await response.json();
+      setAiCheckResult(JSON.stringify(result, null, 2));
+    } catch {
+      setAiCheckResult("AI candidate matrix request failed. Reload and try again.");
+    } finally {
+      setAiMatrixRunning(false);
     }
   }
 
@@ -189,6 +204,10 @@ export function DevRestaurantsClient({
           <Button type="button" variant="outline" onClick={runAiCheck} disabled={aiCheckRunning}>
             {aiCheckRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             Run AI check
+          </Button>
+          <Button type="button" variant="outline" onClick={runAiCandidateMatrix} disabled={aiMatrixRunning}>
+            {aiMatrixRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            Run candidate matrix
           </Button>
           <Button type="button" variant="outline" onClick={runStorageCheck} disabled={storageCheckRunning}>
             {storageCheckRunning && <Loader2 className="h-4 w-4 animate-spin" />}

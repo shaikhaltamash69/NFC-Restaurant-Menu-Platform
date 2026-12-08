@@ -27,7 +27,7 @@ function extractionErrorCode(error: unknown, stage: "storage" | "ai") {
 
 function formatProviderAttempts(attempts: ProviderAttempt[]) {
   return attempts
-    .map(({ provider, attempt, outcome }) => `${provider}#${attempt}:${outcome}`)
+    .map(({ provider, attempt, outcome, latencyMs }) => `${provider}#${attempt}:${outcome}:${latencyMs}ms`)
     .join(", ")
     .slice(0, 500);
 }
@@ -145,6 +145,7 @@ export async function POST(request: NextRequest) {
         mimeType: upload.file_type,
         filename: upload.file_url.split("/").pop() || "retry.jpg",
         restaurantId: upload.restaurant_id,
+        signal: request.signal,
       });
 
       // Update with new extraction
@@ -264,6 +265,7 @@ export async function POST(request: NextRequest) {
       mimeType: file.type,
       filename: safeName,
       restaurantId,
+      signal: request.signal,
     });
 
     // Update upload status

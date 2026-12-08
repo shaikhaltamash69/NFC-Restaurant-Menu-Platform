@@ -33,9 +33,9 @@ import { compressImage } from "@/lib/client-image";
 import { cn } from "@/lib/utils";
 import type { DietType, MenuItem, MenuUpload, Restaurant } from "@/types/database";
 
-function formatAttemptDiagnostic(attempts?: Array<{ provider: string; attempt: number; outcome: string }>) {
+function formatAttemptDiagnostic(attempts?: Array<{ provider: string; attempt: number; outcome: string; latencyMs?: number }>) {
   return attempts?.length
-    ? attempts.map(({ provider, attempt, outcome }) => `${provider}#${attempt} ${outcome}`).join(", ")
+    ? attempts.map(({ provider, attempt, outcome, latencyMs }) => `${provider}#${attempt} ${outcome}${typeof latencyMs === "number" ? ` ${latencyMs}ms` : ""}`).join(", ")
     : null;
 }
 
@@ -65,6 +65,8 @@ export function DigitizationStudio({
 
   const [slugInput, setSlugInput] = React.useState(restaurant.slug);
   const [extracting, setExtracting] = React.useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = React.useState(0);
+  const extractionController = React.useRef<AbortController | null>(null);
   const [importing, setImporting] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
@@ -78,8 +80,17 @@ export function DigitizationStudio({
     [existingItems]
   );
 
+  React.useEffect(() => {
+    if (!extracting) return;
+    const timer = window.setInterval(() => setElapsedSeconds((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [extracting]);
+
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
+    const controller = new AbortController();
+    extractionController.current = controller;
+    setElapsedSeconds(0);
     setExtracting(true);
     setError(null);
     setErrorCode(null);
@@ -116,6 +127,7 @@ export function DigitizationStudio({
         const res = await fetch("/api/extract-menu", {
           method: "POST",
           body: formData,
+          signal: controller.signal,
         });
         let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
         try {
@@ -151,9 +163,18 @@ export function DigitizationStudio({
       );
       router.refresh();
     } catch (err) {
+      if (controller.signal.aborted) {
+        setErrorCode(null);
+        setErrorDetail(null);
+        setAttemptDiagnostic(null);
+        setError("Extraction canceled. The upload can be retried from Recent Upload History if it was already saved.");
+        router.refresh();
+        return;
+      }
       setErrorCode((current) => current ?? "EXTRACTION_FAILED");
       setError(err instanceof Error ? err.message : "Failed to extract menu");
     } finally {
+      if (extractionController.current === controller) extractionController.current = null;
       setExtracting(false);
     }
   }
@@ -396,11 +417,23 @@ export function DigitizationStudio({
                   multiple
                   accept="image/jpeg,image/png,image/webp,application/pdf"
                   className="hidden"
+                  disabled={extracting}
                   onChange={(e) => handleFileSelect(e.target.files)}
                 />
               </label>
+              {extracting && (
+                <Button type="button" variant="outline" onClick={() => extractionController.current?.abort()}>
+                  Cancel
+                </Button>
+              )}
             </CardContent>
           </Card>
+          {extracting && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {elapsedSeconds}s elapsed · This can take up to a minute
+              {elapsedSeconds >= 20 ? " · Trying a backup model..." : ""}
+            </p>
+          )}
 
           {/* Split-view Review Screen */}
           {extracted && (
@@ -607,6 +640,9 @@ export function DigitizationStudio({
                           size="sm"
                           variant="outline"
                           onClick={async () => {
+                            const controller = new AbortController();
+                            extractionController.current = controller;
+                            setElapsedSeconds(0);
                             setExtracting(true);
                             setError(null);
                             setErrorCode(null);
@@ -617,6 +653,7 @@ export function DigitizationStudio({
                                 method: "POST",
                                 headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify({ uploadId: u.id }),
+                                signal: controller.signal,
                               });
                               let json: { code?: string; error?: string; detail?: string; signedUrl?: string; uploadId?: string; extracted?: ExtractedMenu; provider?: string; attempt?: number; attempts?: Array<{ provider: string; attempt: number; outcome: string }> };
                               try {
@@ -643,9 +680,15 @@ export function DigitizationStudio({
                               setMessage("Re-extraction complete! Review and import as drafts.");
                               router.refresh();
                             } catch (err) {
+                              if (controller.signal.aborted) {
+                                setError("Extraction canceled. This upload remains available to retry.");
+                                router.refresh();
+                                return;
+                              }
                               setErrorCode((current) => current ?? "EXTRACTION_FAILED");
                               setError(err instanceof Error ? err.message : "Re-extraction failed");
                             } finally {
+                              if (extractionController.current === controller) extractionController.current = null;
                               setExtracting(false);
                             }
                           }}

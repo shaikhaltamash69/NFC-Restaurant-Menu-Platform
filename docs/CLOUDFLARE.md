@@ -24,6 +24,15 @@ The **Cloudflare build** workflow uses harmless placeholder environment values a
 - Per-route p99 is **TODO**. In Cloudflare, open **Workers & Pages → nfc-restaurant-menu-platform → Metrics → CPU Time**, select the desired time range, then inspect the **p99** percentile and break down/filter by route. Record p99 for `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, and `/api/extract-menu`; sample cold and warm public-menu requests separately where possible.
 - The Free-plan acceptance threshold remains p99 under 10 ms for public menu and admin routes. The current median and 24-hour average do not establish that threshold; do not mark GO until p99 is recorded.
 
+## AI provider checks and extraction limits
+
+- `/dev` exposes **Run candidate matrix** through developer-only `POST /api/dev/ai-check`. It sends one multimodal `generateContent` request per candidate (1x1 PNG plus a tiny text prompt) and reports model IDs, HTTP status, latency in milliseconds, and sanitized reason codes only. Run it on the deployed Worker; no live candidate results are recorded yet.
+- The candidate list is diagnostic-only. Keep `GEMINI_FALLBACK_MODELS` empty until the project owner chooses models based on deployed results. It accepts an ordered comma-separated list, with the old `GEMINI_FALLBACK_MODEL` supported as a compatibility fallback.
+- Extraction uses Gemini 20-second per-attempt timeouts, a single retry for 429/503 after 700 ms, Groq 30-second attempts, and a 55-second overall budget. Gemini 404s are cached per isolate for ten minutes; 400/401/403/404 are not retried. Attempt history includes status/outcome and elapsed milliseconds.
+- Current Google generateContent references describe `thinkingLevel` for Gemini 3.x and `thinkingBudget` for Gemini 2.5. The extraction code sets the documented minimum for known families and omits a thinking field for `*-latest` aliases until their concrete model is resolved. See [Google inference reference](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/models/inference) and [Gemini thinking guide](https://ai.google.dev/gemini-api/docs/thinking).
+- Groq documents `reasoning_effort: "none"` for Qwen 3.8 27B and lists none as its default. The extraction path explicitly uses it while keeping JSON mode and Zod validation. **Run AI check** compares a default text request with an explicit-none JSON-mode request; this is a deployed latency sanity check, not an expected reasoning-mode speedup. Measurements remain pending. See [Groq reasoning](https://console.groq.com/docs/reasoning) and [Qwen 3.8 model](https://console.groq.com/docs/model/qwen/qwen3.8-27b).
+- The digitization UI shows elapsed time and backup-model progress, with cancellation propagated to provider requests. A stored upload remains failed/retryable after cancellation.
+
 ## Adapter and caching
 
 - `cacheComponents` is off because the adapter does not fully support it. Public menu reads use `unstable_cache` for one hour and keep the `menu-slug-<slug>` and `menu-<restaurantId>` tags. Server Actions use Next 16 `updateTag`; Route Handlers use `revalidateTag(tag, { expire: 0 })`.

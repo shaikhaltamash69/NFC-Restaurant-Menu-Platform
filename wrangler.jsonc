@@ -36,7 +36,7 @@
     "NEXTJS_ENV": "production",
     "REQUIRE_VERIFIED_EMAIL": "false",
     "GEMINI_MODEL": "gemini-3.8-flash",
-    "GEMINI_FALLBACK_MODEL": "",
+    "GEMINI_FALLBACK_MODELS": "",
     "NEON_BRANCH": "",
     "NEON_BRANCH_ID": "",
     "AWS_REGION": "ap-southeast-1"

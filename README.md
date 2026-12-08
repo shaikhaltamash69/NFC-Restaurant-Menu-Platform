@@ -55,7 +55,7 @@ cp .env.example .env.local
 | `AI_PROVIDER` | Optional | Leave unset or `mock` for testing without API keys; set to `groq` to use free Groq vision model |
 | `GEMINI_API_KEY` | Optional | Google Gemini API key - **FREE** with high limits ([Get key](https://aistudio.google.com/apikey)) |
 | `GEMINI_MODEL` | Optional | Primary Gemini model (default: `gemini-3.8-flash`) |
-| `GEMINI_FALLBACK_MODEL` | Optional | Optional second Gemini model; leave empty until a valid vision model is confirmed |
+| `GEMINI_FALLBACK_MODELS` | Optional | Comma-separated Gemini vision fallback models; leave empty until the deployed candidate matrix confirms choices |
 | `GROQ_API_KEY` | Optional | Groq API key for `qwen/qwen3.8-27b` vision model - **FREE** ([Get key](https://console.groq.com/keys)) |
 | `ANTHROPIC_API_KEY` | Optional | Anthropic Claude API key (paid, highest quality) |
 | `OPENAI_API_KEY` | Optional | OpenAI GPT-4o API key (paid) |
@@ -63,7 +63,7 @@ cp .env.example .env.local
 
 **AI Menu Extraction** uses a fallback chain:
 1. Try primary Gemini model (env `GEMINI_MODEL`, default `gemini-3.8-flash`)
-2. Try fallback Gemini model only if `GEMINI_FALLBACK_MODEL` is configured and differs from the primary
+2. Try configured `GEMINI_FALLBACK_MODELS` in order (legacy `GEMINI_FALLBACK_MODEL` is still read)
 3. Try Groq `qwen/qwen3.8-27b` vision model when the Gemini primary/fallback fails (if `GROQ_API_KEY` is set)
 4. Fall back to mock data in development (error in production)
 
