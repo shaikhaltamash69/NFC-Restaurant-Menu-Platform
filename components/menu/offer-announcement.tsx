@@ -100,7 +100,7 @@ export function OfferAnnouncement({
           type="button"
           onClick={handleClose}
           aria-label="Close offers"
-          className="absolute top-4 right-4 z-10 h-8 w-8 inline-flex items-center justify-center rounded-full bg-white/80 dark:bg-zinc-800/80 backdrop-blur-sm hover:bg-white dark:hover:bg-zinc-800 transition-colors shadow-lg"
+          className="absolute top-3 right-3 z-10 h-10 w-10 inline-flex items-center justify-center rounded-full border border-[var(--menu-border,#d4d4d8)] bg-[var(--menu-surface,#fff)] text-[var(--menu-text,#18181b)] backdrop-blur-sm transition-colors shadow-sm hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--offer-accent,#f97316)]"
         >
           <X className="h-4 w-4" />
         </button>

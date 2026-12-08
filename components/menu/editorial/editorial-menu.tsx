@@ -11,42 +11,44 @@ import { formatINR, toDisplayCase } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import { filterAndSortEditorialItems, type EditorialSort } from "@/lib/editorial-menu";
 import { parseRestaurantTheme, themeCssVariables } from "@/lib/theme-schema";
+import { contrastRatio } from "@/lib/theme-presets";
 import type { MenuItem, PublicMenuData, TapSource } from "@/types/database";
 
 type Lang = "en" | "hi" | "mr";
 const sortOptions: [EditorialSort, string][] = [["featured", "Featured"], ["price-asc", "Price: low to high"], ["price-desc", "Price: high to low"], ["name", "A to Z"]];
 
-function EditorialOfferStrip({ offers, now, brand }: { offers: PublicMenuData["offers"]; now: Date; brand: string }) {
-  if (!offers.length) return null;
-  return <section aria-label="Current offers" className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-    <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {offers.map((offer) => {
-        const remaining = Math.max(0, new Date(offer.ends_at).getTime() - now.getTime());
-        const days = Math.floor(remaining / 86_400_000);
-        const endsToday = days === 0 && remaining > 0;
-        return <article key={offer.id} className="flex min-h-[82px] w-[min(82vw,290px)] shrink-0 items-center gap-3 rounded-xl border px-3 py-2.5 sm:w-[300px]" style={{ background: `color-mix(in srgb, ${brand} 7%, var(--menu-surface))`, borderColor: `color-mix(in srgb, ${brand} 30%, var(--menu-border))` }}>
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 14%, transparent)` }}><Tag size={17} aria-hidden="true" /></span>
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold" style={{ color: brand }}>{formatOfferBadge(offer)}</span><span className="mt-0.5 block truncate text-xs text-[var(--menu-text)]">{offer.title}</span>{offer.description && <span className="block truncate text-[11px] text-[var(--menu-text-muted)]">{offer.description}</span>}</span>
-          <span className="shrink-0 self-start rounded-full px-2 py-1 text-[10px] font-semibold" style={{ color: brand, background: `color-mix(in srgb, ${brand} 10%, transparent)` }}><Clock3 className="mr-1 inline h-3 w-3" aria-hidden="true" />{endsToday ? "Ends today" : `Ends in ${days}d`}</span>
-        </article>;
-      })}
-    </div>
-  </section>;
-}
-
-function EditorialSpecials({ specials, now, brand, onSelect }: { specials: PublicMenuData["specials"]; now: Date; brand: string; onSelect: (special: PublicMenuData["specials"][number]) => void }) {
-  const active = specials.filter((special) => isSpecialActiveAt(special, now));
-  if (!active.length) return null;
-  return <section aria-labelledby="editorial-specials-title" className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-    <div className="mb-2 flex items-center gap-2"><Sparkles className="h-4 w-4" style={{ color: brand }} /><h2 id="editorial-specials-title" className="text-sm font-bold">Today&apos;s specials</h2></div>
-    <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      {active.map((special) => {
-        const imageUrl = resolveAssetUrl(special.image_url);
-        return <button type="button" key={special.id} onClick={() => onSelect(special)} className="flex min-h-[76px] w-[min(82vw,290px)] shrink-0 items-center gap-3 rounded-xl border border-[var(--menu-border)] bg-[var(--menu-surface)] p-2.5 text-left shadow-sm transition hover:border-[var(--menu-brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)] sm:w-[300px]">
-          {imageUrl ? <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-bg)]"><Image src={imageUrl} alt="" fill sizes="56px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Sparkles size={17} aria-hidden="true" /></span>}
-          <span className="min-w-0 flex-1"><span className="mb-1 inline-block rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white" style={{ backgroundColor: brand }}>Today&apos;s special</span><span className="block truncate text-sm font-bold text-[var(--menu-text)]">{special.title.replace(/^today['’]s special\s*:?\s*/i, "")}</span>{special.description && <span className="mt-0.5 block truncate text-xs text-[var(--menu-text-muted)]">{special.description}</span>}</span>
-        </button>;
-      })}
+function EditorialPromoPanels({ offers, specials, now, brand, text, onSelect }: { offers: PublicMenuData["offers"]; specials: PublicMenuData["specials"]; now: Date; brand: string; text: string; onSelect: (special: PublicMenuData["specials"][number]) => void }) {
+  const activeSpecials = specials.filter((special) => isSpecialActiveAt(special, now));
+  if (!offers.length && !activeSpecials.length) return null;
+  const badgeText = contrastRatio("#ffffff", brand) >= contrastRatio(text, brand) ? "#ffffff" : text;
+  const dayLabel = (endsAt: string) => {
+    const remaining = Math.max(0, new Date(endsAt).getTime() - now.getTime());
+    const days = Math.floor(remaining / 86_400_000);
+    return days < 1 ? "Ends today" : `Ends in ${days}d`;
+  };
+  const panel = "min-w-0 rounded-2xl border border-[var(--menu-border)] bg-[var(--menu-surface)] p-3 sm:p-4";
+  const heading = "mb-2.5 flex min-h-7 items-center justify-between gap-2 text-sm font-bold";
+  return <section aria-label="Offers and today's special" className="mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+    <div className="grid grid-cols-1 items-stretch gap-3 md:grid-cols-2">
+      {offers.length > 0 && <div className={`${panel} ${activeSpecials.length ? "" : "md:col-span-2"}`}>
+        <div className={heading}><span className="inline-flex items-center gap-2"><Tag size={15} style={{ color: brand }} />Offers</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{offers.length} active</span></div>
+        <div className="space-y-2">{offers.map((offer) => <article key={offer.id} className="flex min-h-[66px] items-center gap-3 rounded-xl border px-3 py-2.5" style={{ background: `color-mix(in srgb, ${brand} 6%, var(--menu-surface))`, borderColor: `color-mix(in srgb, ${brand} 23%, var(--menu-border))` }}>
+          <span className="flex min-h-10 min-w-16 shrink-0 items-center justify-center rounded-lg px-2 text-xs font-black" style={{ color: badgeText, backgroundColor: brand }}>{formatOfferBadge(offer)}</span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[var(--menu-text)]">{offer.title}</span>{offer.description && <span className="mt-0.5 block truncate text-xs text-[var(--menu-text-muted)]">{offer.description}</span>}</span>
+          <span className="shrink-0 text-[10px] font-medium text-[var(--menu-text-muted)]"><Clock3 className="mr-1 inline h-3 w-3" aria-hidden="true" />{dayLabel(offer.ends_at)}</span>
+        </article>)}</div>
+      </div>}
+      {activeSpecials.length > 0 && <div className={`${panel} ${offers.length ? "" : "md:col-span-2"}`}>
+        <div className={heading}><span className="inline-flex items-center gap-2"><Sparkles size={15} style={{ color: brand }} />Today&apos;s special</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{activeSpecials.length} featured</span></div>
+        <div className="space-y-2">{activeSpecials.map((special) => {
+          const imageUrl = resolveAssetUrl(special.image_url);
+          return <button type="button" key={special.id} onClick={() => onSelect(special)} className="flex min-h-[66px] w-full items-center gap-3 rounded-xl border border-[var(--menu-border)] bg-[var(--menu-bg)] px-3 py-2 text-left transition hover:border-[var(--menu-brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
+            {imageUrl ? <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-surface)]"><Image src={imageUrl} alt="" fill sizes="48px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Sparkles size={17} aria-hidden="true" /></span>}
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[var(--menu-text)]">{special.title.replace(/^today['’]s special\s*:?\s*/i, "")}</span>{special.description && <span className="mt-0.5 block truncate text-xs text-[var(--menu-text-muted)]">{special.description}</span>}</span>
+            <span className="shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide" style={{ background: `color-mix(in srgb, ${brand} 12%, transparent)`, color: brand }}>Today</span>
+          </button>;
+        })}</div>
+      </div>}
     </div>
   </section>;
 }
@@ -129,8 +131,7 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
         {cta && <a href={cta.href} target={cta.external ? "_blank" : undefined} rel={cta.external ? "noopener noreferrer" : undefined} className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--menu-brand)] px-5 font-semibold text-white sm:hidden">{theme.cta.label}</a>}
       </div>
     </section>
-    <EditorialOfferStrip offers={activeOffers} now={now} brand={t.brand} />
-    <EditorialSpecials specials={specials} now={now} brand={t.brand} onSelect={(special) => { const item = items.find((entry) => entry.id === special.item_id); if (item) setSelected(item); }} />
+    <EditorialPromoPanels offers={activeOffers} specials={specials} now={now} brand={t.brand} text={t.text} onSelect={(special) => { const item = items.find((entry) => entry.id === special.item_id); if (item) setSelected(item); }} />
     <section aria-label="Menu filters" className="border-y border-[var(--menu-border)] bg-[var(--menu-surface)] px-4 py-4 sm:px-6">
       <div className="mx-auto flex max-w-6xl flex-col gap-3 lg:flex-row">
         {theme.features.search && <label className="relative min-w-0 flex-1"><Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--menu-text-muted)]" /><input aria-label="Search menu" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search dishes..." className="min-h-11 w-full rounded-full border border-[var(--menu-border)] bg-[var(--menu-bg)] pl-11 pr-4 outline-none focus-visible:ring-2 focus-visible:ring-[var(--menu-brand)]" /></label>}
