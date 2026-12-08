@@ -41,8 +41,16 @@ class ProviderResponse {
   constructor(readonly status: number, readonly data: unknown) {}
 }
 
+class ProviderResponseError extends Error {
+  constructor(readonly status: number, readonly outcome: string) {
+    super(outcome);
+    this.name = "ProviderResponseError";
+  }
+}
+
 function providerOutcome(error: unknown, responseStatus: number | null): string {
   if (error instanceof ProviderHttpError) return `http_${error.status}`;
+  if (error instanceof ProviderResponseError) return `http_${error.status}_${error.outcome}`;
   const statusPrefix = responseStatus === null ? "no_http_status" : `http_${responseStatus}`;
   if (error instanceof Error && /timeout|abort/i.test(error.message)) return `${statusPrefix}_timeout`;
   if (error instanceof SyntaxError) return `${statusPrefix}_invalid_json`;
@@ -234,12 +242,15 @@ async function extractWithGemini(
     throw new ProviderHttpError(res.status);
   }
 
-  const json = (await res.json()) as {
-    candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-  };
+  let json: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+  try {
+    json = await res.json() as typeof json;
+  } catch {
+    throw new ProviderResponseError(res.status, "invalid_json");
+  }
   
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-  if (!text) throw new Error("Gemini returned empty response");
+  if (!text) throw new ProviderResponseError(res.status, "empty_response");
   
   return new ProviderResponse(res.status, text);
 }
@@ -284,12 +295,15 @@ async function extractWithGroq(
     throw new ProviderHttpError(res.status);
   }
 
-  const json = (await res.json()) as {
-    choices?: Array<{ message?: { content?: string } }>;
-  };
+  let json: { choices?: Array<{ message?: { content?: string } }> };
+  try {
+    json = await res.json() as typeof json;
+  } catch {
+    throw new ProviderResponseError(res.status, "invalid_json");
+  }
   
   const text = json.choices?.[0]?.message?.content ?? "";
-  if (!text) throw new Error("Groq returned empty response");
+  if (!text) throw new ProviderResponseError(res.status, "empty_response");
   
   return new ProviderResponse(res.status, text);
 }

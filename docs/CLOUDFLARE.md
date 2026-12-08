@@ -18,6 +18,12 @@ OpenNext warns that it is not fully compatible with Windows and recommends WSL. 
 
 The **Cloudflare build** workflow uses harmless placeholder environment values and does not need secrets. Its latest successful Linux run is commit `2dc5834` (run [#12](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/runs/47813294853)); Wrangler measured **2,315.31 KiB gzip**, and the Node-only `ws` marker was absent from the Worker bundle. The build receives `NEXT_PUBLIC_APP_URL=https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev` at build time. Database access during prerender is wrapped in error handling and degrades to demo/empty menu data when the placeholder DB is unreachable.
 
+## Measured CPU
+
+- Active deployment: median CPU time **19 ms** per invocation; 24-hour average **16 ms** (dashboard measurements supplied by the project owner).
+- Per-route p99 is **TODO**. In Cloudflare, open **Workers & Pages → nfc-restaurant-menu-platform → Metrics → CPU Time**, select the desired time range, then inspect the **p99** percentile and break down/filter by route. Record p99 for `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, and `/api/extract-menu`; sample cold and warm public-menu requests separately where possible.
+- The Free-plan acceptance threshold remains p99 under 10 ms for public menu and admin routes. The current median and 24-hour average do not establish that threshold; do not mark GO until p99 is recorded.
+
 ## Adapter and caching
 
 - `cacheComponents` is off because the adapter does not fully support it. Public menu reads use `unstable_cache` for one hour and keep the `menu-slug-<slug>` and `menu-<restaurantId>` tags. Server Actions use Next 16 `updateTag`; Route Handlers use `revalidateTag(tag, { expire: 0 })`.
@@ -29,7 +35,7 @@ The **Cloudflare build** workflow uses harmless placeholder environment values a
   npx wrangler d1 create nfc-restaurant-menu-cache
   ```
 
-- `npm run build:cf` builds the Worker. `npm run preview:cf` builds and runs the local Wrangler preview. `npm run deploy:cf` deploys with the current config; only deploy after confirming Wrangler will use the `workers.dev` hostname. GitHub's **Cloudflare deploy** workflow is manual (`workflow_dispatch`) and restricted to the configured workers.dev URL.
+- `npm run build:cf` builds the Worker. `npm run preview:cf` builds and runs the local Wrangler preview. `npm run deploy:cf` deploys with the current config; only deploy after confirming Wrangler will use the `workers.dev` hostname. The reusable **Cloudflare deploy** workflow is invoked from the build workflow only on a push to `chore/cloudflare-workers` whose commit message contains `[deploy]`; pull requests cannot deploy. Deployment is serialized and workers.dev only.
 - `.dev.vars.example` lists all variables in `.env.example`; copy it to `.dev.vars` for local Wrangler use. `.dev.vars` and variants are gitignored. Set remote secrets with `npx wrangler secret put NAME`; Wrangler prompts for values. Never put secret values in `wrangler.jsonc` or Git.
 
 Before running the deploy workflow, add these GitHub Actions repository secrets:

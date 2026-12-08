@@ -9,6 +9,15 @@
 - Groq's current docs list `qwen/qwen3.8-27b` as an active model with image and text input, vision, and JSON mode. The model ID was not changed. Sources: [Groq vision docs](https://console.groq.com/docs/vision), [Groq model list](https://console.groq.com/docs/models).
 - Local typecheck/tests/build validate the code path, but a successful real provider response, logged-out/authenticated preview behavior, and Workers runtime logs have not been re-verified in this change. Re-run an extraction on the updated preview to confirm the provider line and failure summaries.
 
+## Gemini model and safe-price update (2026-12-08)
+
+- Owner-provided evidence showed the old configured Gemini IDs returning 404/503 and Worker metrics recorded 14 Gemini requests, all 4xx. The default and Worker vars are now `gemini-3.8-flash`; `GEMINI_FALLBACK_MODEL` is intentionally blank. The fallback request is skipped when unset or identical to primary, then the chain continues to Groq.
+- `/dev` now has **Run AI check**, backed by developer-only `GET /api/dev/ai-check`. It checks Gemini and Groq model lists, verifies configured IDs, and sends tiny text-only generation checks. It returns status codes, model IDs, and controlled/sanitized reason codes only. It never returns/logs keys or provider response bodies. Run it on the deployed Worker and share only the JSON output (it contains no credentials).
+- Provider failures are not retried for HTTP 400/401/403/404. HTTP 429 and 503 retry once with backoff; each attempt includes its HTTP status in its outcome. A Gemini 404 marks that model unavailable for 10 minutes in the current isolate.
+- Importing extracted rows with price `0`/`null` now asks for explicit confirmation and imports as drafts. Publishing drafts with zero/null prices separately displays the count and requires confirmation; declining leaves them as drafts.
+- Google's current model page lists `gemini-3.8-flash` as stable and supports text, image, video, audio and PDF input. Verify actual project/key access with **Run AI check**; the listing plus generation status are authoritative for the deployed credential. Source: [Gemini 3.8 Flash](https://ai.google.dev/gemini-api/docs/models/gemini-3.8-flash), [Models API](https://ai.google.dev/api/models).
+- CPU reported by owner for the active deployment: median **19 ms**, 24-hour average **16 ms**. Per-route p99 remains **TODO**; use Workers & Pages → Worker → Metrics → CPU Time → p99 as described in [CLOUDFLARE.md](CLOUDFLARE.md).
+
 ## Current state
 
 - Working branch: `chore/cloudflare-workers`. Do not merge to `master` until the preview checks below pass.
