@@ -12,6 +12,10 @@ describe("resolveAssetUrl", () => {
     expect(resolveAssetUrl("https://storage.example/a.png")).toBe("https://storage.example/a.png");
     expect(resolveAssetUrl("/fallback.png")).toBe("/fallback.png");
   });
+  it("does not return or accept blank asset URLs", () => {
+    expect(resolveAssetUrl("")).toBeUndefined();
+    expect(resolveAssetUrl("   ")).toBeUndefined();
+  });
   it("resolves a storage key using the public asset endpoint", () => {
     process.env.NEXT_PUBLIC_ASSET_BASE_URL = "https://storage.example/";
     expect(resolveAssetUrl("abc/logos/file name.webp")).toBe("https://storage.example/restaurant-assets/abc/logos/file%20name.webp");

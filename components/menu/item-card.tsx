@@ -43,6 +43,7 @@ export function ItemCard({
 
   const hasOffer = savings > 0;
   const isAvailable = item.is_available;
+  const imageUrl = resolveAssetUrl(item.image_url);
 
   const getItemName = () => {
     if (lang !== "en" && item.name_i18n?.[lang]) {
@@ -64,7 +65,7 @@ export function ItemCard({
 
   // Compact text-only layout for items without images
   // If category has mixed images, use standard layout with placeholder thumbnail
-  if (!item.image_url && !categoryHasMixedImages) {
+  if (!imageUrl && !categoryHasMixedImages) {
     return (
       <article
         className={`group relative p-3 rounded-2xl border border-border bg-surface transition-all duration-200 ${
@@ -186,12 +187,12 @@ export function ItemCard({
       {/* Image or Placeholder */}
       <div
         className={`relative shrink-0 w-24 h-24 sm:w-28 sm:h-28 rounded-xl overflow-hidden ${
-          item.image_url ? "bg-muted" : "bg-brand-soft"
+          imageUrl ? "bg-muted" : "bg-brand-soft"
         } ${!isAvailable && "grayscale"}`}
       >
-        {item.image_url ? (
+        {imageUrl ? (
           <Image
-            src={resolveAssetUrl(item.image_url)!}
+            src={imageUrl}
             alt={getItemName()}
             fill
             sizes="(max-width: 640px) 96px, 112px"

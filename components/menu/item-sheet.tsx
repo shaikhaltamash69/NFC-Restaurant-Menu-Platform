@@ -30,6 +30,7 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
   }, [item?.id]);
 
   if (!item) return null;
+  const imageUrl = resolveAssetUrl(item.image_url);
 
   const { final: finalPrice, savings } = computeItemPrice(
     item.base_price,
@@ -95,10 +96,10 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
     >
       <div className="space-y-4">
         {/* Image */}
-        {item.image_url && (
+        {imageUrl && (
           <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-muted -mt-5 -mx-5 mb-4">
             <Image
-              src={resolveAssetUrl(item.image_url)!}
+              src={imageUrl}
               alt={getItemName()}
               fill
               sizes="(max-width: 768px) 100vw, 576px"
