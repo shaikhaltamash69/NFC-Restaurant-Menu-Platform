@@ -9,6 +9,9 @@ import {
   getPublicMenuBySlug,
 } from "@/lib/menu-data";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { EditorialMenu } from "@/components/menu/editorial/editorial-menu";
+import { parseRestaurantTheme } from "@/lib/theme-schema";
+import { ThemePreviewRuntime } from "@/components/menu/editorial/theme-preview-runtime";
 
 export async function generateStaticParams() {
   const slugs = await getActiveRestaurantSlugs();
@@ -84,10 +87,10 @@ async function MenuLoader({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ embedded?: string }>;
+  searchParams: Promise<{ embedded?: string; preview?: string }>;
 }) {
   const { slug } = await params;
-  const { embedded } = await searchParams;
+  const { embedded, preview } = await searchParams;
   const isEmbedded = embedded === "true";
   
   const result = await getPublicMenuBySlug(slug);
@@ -115,12 +118,22 @@ async function MenuLoader({
     notFound();
   }
 
-  return <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} />;
+  const theme = parseRestaurantTheme(result.data.restaurant.theme);
+  if (preview === "1") return <ThemePreviewRuntime data={result.data} isEmbedded={isEmbedded} />;
+  if (theme.layout === "editorial") {
+    const fontFiles = { anton: "anton", bebas_neue: "bebas-neue", oswald: "oswald", playfair: "playfair-display", dm_serif: "dm-serif-display", lora: "lora", inter: "inter", dm_sans: "dm-sans", plus_jakarta: "plus-jakarta-sans", manrope: "manrope" } as const;
+    const fontFile = fontFiles[theme.fonts.display];
+    return <>
+      <link rel="preload" href={`/theme-fonts/${fontFile}.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />
+      <EditorialMenu data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />
+    </>;
+  }
+  return <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />;
 }
 
 export default function PublicRestaurantMenuPage(props: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ embedded?: string }>;
+  searchParams: Promise<{ embedded?: string; preview?: string }>;
 }) {
   return (
     <Suspense fallback={<MenuSkeleton />}>
