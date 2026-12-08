@@ -29,6 +29,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { parseMenuCsv, type ExtractedMenu } from "@/lib/menu-schema";
+import { compressImage } from "@/lib/client-image";
 import { cn } from "@/lib/utils";
 import type { DietType, MenuItem, MenuUpload, Restaurant } from "@/types/database";
 
@@ -67,78 +68,6 @@ export function DigitizationStudio({
     [existingItems]
   );
 
-  /**
-   * Compress image to max 1600px longest side, JPEG quality 0.8
-   */
-  async function compressImage(file: File): Promise<File> {
-    // Don't compress PDFs or non-images
-    if (!file.type.startsWith("image/")) {
-      return file;
-    }
-    
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      const url = URL.createObjectURL(file);
-      
-      img.onload = () => {
-        URL.revokeObjectURL(url);
-        
-        // Calculate new dimensions
-        const maxDim = 1600;
-        let { width, height } = img;
-        
-        if (width <= maxDim && height <= maxDim) {
-          // No compression needed
-          resolve(file);
-          return;
-        }
-        
-        if (width > height) {
-          height = Math.round((height * maxDim) / width);
-          width = maxDim;
-        } else {
-          width = Math.round((width * maxDim) / height);
-          height = maxDim;
-        }
-        
-        // Compress
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          reject(new Error("Canvas context not available"));
-          return;
-        }
-        
-        ctx.drawImage(img, 0, 0, width, height);
-        
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error("Image compression failed"));
-              return;
-            }
-            const compressed = new File([blob], file.name, {
-              type: "image/jpeg",
-              lastModified: Date.now(),
-            });
-            resolve(compressed);
-          },
-          "image/jpeg",
-          0.8
-        );
-      };
-      
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("Failed to load image"));
-      };
-      
-      img.src = url;
-    });
-  }
-
   async function handleFileSelect(files: FileList | null) {
     if (!files || files.length === 0) return;
     setExtracting(true);
@@ -158,7 +87,9 @@ export function DigitizationStudio({
         }
         
         // Compress images if needed
-        const processedFile = await compressImage(file);
+        const processedFile = file.type.startsWith("image/")
+          ? await compressImage(file, { maxSide: 1600, quality: 0.8, type: "image/webp" })
+          : file;
         
         const localObjUrl = URL.createObjectURL(processedFile);
         lastSignedUrl = localObjUrl;

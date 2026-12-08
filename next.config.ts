@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     turbopackPluginRuntimeStrategy: "forceWorkerThreads",
+    serverActions: {
+      bodySizeLimit: "6mb",
+    },
   },
   async headers() {
     return [
