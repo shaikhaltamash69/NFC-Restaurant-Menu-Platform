@@ -212,7 +212,18 @@ export function DigitizationStudio({
     setError(null);
     setMessage(null);
     try {
-      const res = await importMenuDraftsAction(restaurant.id, extracted);
+      let res = await importMenuDraftsAction(restaurant.id, extracted);
+      if ("confirmationRequired" in res && res.confirmationRequired) {
+        const approved = window.confirm(
+          `${res.zeroPriceCount} item(s) have no price. Import them as drafts for review? They will not be published until you confirm publishing.`
+        );
+        if (!approved) {
+          setMessage(`Import cancelled. ${res.zeroPriceCount} unpriced item(s) remain in the review table.`);
+          return;
+        }
+        res = await importMenuDraftsAction(restaurant.id, extracted, true);
+      }
+      if (!res.ok) throw new Error("Could not import the extracted menu.");
       setMessage(
         `Imported items as DRAFTS. Review or click "Publish Drafts & Go Live" when ready.`
       );
@@ -228,7 +239,18 @@ export function DigitizationStudio({
     setPublishing(true);
     setError(null);
     try {
-      await publishDraftItemsAction(restaurant.id);
+      let res = await publishDraftItemsAction(restaurant.id);
+      if ("confirmationRequired" in res && res.confirmationRequired) {
+        const approved = window.confirm(
+          `${res.zeroPriceCount} draft item(s) have a price of 0 or no price. Publish them anyway? Cancel to keep them as drafts.`
+        );
+        if (!approved) {
+          setMessage(`Publish cancelled. ${res.zeroPriceCount} unpriced item(s) remain as drafts.`);
+          return;
+        }
+        res = await publishDraftItemsAction(restaurant.id, true);
+      }
+      if (!res.ok) throw new Error("Could not publish the draft items.");
       setMessage("All draft items published & restaurant is now ACTIVE!");
       router.refresh();
     } catch (err) {

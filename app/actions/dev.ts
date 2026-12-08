@@ -9,6 +9,7 @@ import { getDb } from "../../lib/db";
 import { auth } from "../../lib/auth/server";
 import { revalidateRestaurantCache } from "../../lib/auth-context";
 import { slugify } from "../../lib/utils";
+import { countUnpricedExtractedItems, requiresUnpricedConfirmation } from "../../lib/menu-price-safety";
 import { createOwnerInvite } from "../../lib/invites";
 import { buildInviteMailtoLink, buildInviteWhatsAppLink, type RequestContact } from "../../lib/access-request-links";
 import type { RestaurantStatus } from "../../types/database";
@@ -349,10 +350,15 @@ export async function removeStaffAction(restaurantId: string, userId: string) {
 // Menu import from extraction
 export async function importExtractedMenuAction(
   restaurantId: string,
-  extractedData: any // This would be the parsed menu data from AI extraction
+  extractedData: any,
+  confirmUnpricedItems = false
 ) {
   const authContext = await requireDeveloperContext();
   const db = getDb();
+  const zeroPriceCount = countUnpricedExtractedItems(extractedData);
+  if (requiresUnpricedConfirmation(zeroPriceCount, confirmUnpricedItems)) {
+    return { ok: false, confirmationRequired: true, zeroPriceCount };
+  }
 
   await db.query('BEGIN');
   try {
@@ -406,9 +412,20 @@ export async function importExtractedMenuAction(
 // Aliases for compatibility
 export const importMenuDraftsAction = importExtractedMenuAction;
 
-export async function publishDraftItemsAction(restaurantId: string) {
+export async function publishDraftItemsAction(restaurantId: string, confirmUnpricedItems = false) {
   const authContext = await requireDeveloperContext();
   const db = getDb();
+
+  const zeroPriceResult = await db.query(
+    `SELECT COUNT(*)::int AS count FROM public.items
+     WHERE restaurant_id = $1 AND status = 'draft'
+       AND (base_price IS NULL OR base_price = 0)`,
+    [restaurantId]
+  );
+  const zeroPriceCount = Number(zeroPriceResult.rows[0]?.count ?? 0);
+  if (requiresUnpricedConfirmation(zeroPriceCount, confirmUnpricedItems)) {
+    return { ok: false, confirmationRequired: true, zeroPriceCount };
+  }
 
   await db.query(
     `UPDATE public.items SET status = 'published', updated_at = NOW() 
