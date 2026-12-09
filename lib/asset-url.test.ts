@@ -16,6 +16,10 @@ describe("resolveAssetUrl", () => {
     expect(resolveAssetUrl("")).toBeUndefined();
     expect(resolveAssetUrl("   ")).toBeUndefined();
   });
+  it("does not resolve storage keys when the public asset endpoint is missing", () => {
+    delete process.env.NEXT_PUBLIC_ASSET_BASE_URL;
+    expect(resolveAssetUrl("restaurant-1/covers/cover.webp")).toBeUndefined();
+  });
   it("resolves a storage key using the public asset endpoint", () => {
     process.env.NEXT_PUBLIC_ASSET_BASE_URL = "https://storage.example/";
     expect(resolveAssetUrl("abc/logos/file name.webp")).toBe("https://storage.example/restaurant-assets/abc/logos/file%20name.webp");

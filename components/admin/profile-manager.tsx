@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ExternalLink,
   History,
+  ImageOff,
   ImagePlus,
   Loader2,
   Trash2,
@@ -84,6 +85,8 @@ export function ProfileManager({
   const [coverUrl, setCoverUrl] = React.useState<string | null>(
     restaurant.cover_url
   );
+  const logoPreviewUrl = resolveAssetUrl(logoUrl);
+  const coverPreviewUrl = resolveAssetUrl(coverUrl);
   const legacyThemeControls = getLegacyThemeControls(restaurant.theme);
   const [primaryColor, setPrimaryColor] = React.useState(legacyThemeControls.primary);
   const [font, setFont] = React.useState<"inter" | "plus_jakarta" | "playfair" | "dm_sans">(legacyThemeControls.font);
@@ -306,11 +309,11 @@ export function ProfileManager({
               <div className="space-y-2">
                 <Label>Logo</Label>
                 <div className="flex items-center gap-3">
-                  {logoUrl && (
+                  {logoUrl && logoPreviewUrl ? (
                     <div className="relative h-14 w-14 rounded-xl overflow-hidden border">
-                      <Image src={resolveAssetUrl(logoUrl)!} alt="Logo" fill sizes="56px" className="object-cover" />
+                      <Image src={logoPreviewUrl} alt="Logo" fill sizes="56px" className="object-cover" />
                     </div>
-                  )}
+                  ) : logoUrl ? <div className="grid h-14 w-14 place-items-center rounded-xl border text-zinc-400" title="Image preview unavailable"><ImageOff className="h-5 w-5" aria-hidden="true" /></div> : null}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Logo"}</span>
@@ -334,11 +337,11 @@ export function ProfileManager({
               <div className="space-y-2">
                 <Label>Cover Banner</Label>
                 <div className="flex items-center gap-3">
-                  {coverUrl && (
+                  {coverUrl && coverPreviewUrl ? (
                     <div className="relative h-14 w-24 rounded-xl overflow-hidden border">
-                      <Image src={resolveAssetUrl(coverUrl)!} alt="Cover" fill sizes="96px" className="object-cover" />
+                      <Image src={coverPreviewUrl} alt="Cover" fill sizes="96px" className="object-cover" />
                     </div>
-                  )}
+                  ) : coverUrl ? <div className="grid h-14 w-24 place-items-center rounded-xl border text-zinc-400" title="Image preview unavailable"><ImageOff className="h-5 w-5" aria-hidden="true" /></div> : null}
                   <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-3 py-3 text-xs font-medium cursor-pointer">
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
                     <span>{uploading ? "Uploading..." : "Upload Cover"}</span>

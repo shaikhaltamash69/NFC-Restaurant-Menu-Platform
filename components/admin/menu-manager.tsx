@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   GripVertical,
+  ImageOff,
   ImagePlus,
   Loader2,
   Plus,
@@ -95,6 +96,7 @@ export function MenuManager({
   const [itemDescHi, setItemDescHi] = React.useState("");
   const [itemPrice, setItemPrice] = React.useState("");
   const [itemImageUrl, setItemImageUrl] = React.useState<string | null>(null);
+  const itemImagePreviewUrl = resolveAssetUrl(itemImageUrl);
   const [itemDiet, setItemDiet] = React.useState<DietType>("veg");
   const [itemSpice, setItemSpice] = React.useState<string>("1");
   const [itemTags, setItemTags] = React.useState<string[]>([]);
@@ -594,6 +596,7 @@ export function MenuManager({
                   ) : (
                     catItems.map((item) => {
                       const checked = selectedItemIds.includes(item.id);
+                      const imageUrl = resolveAssetUrl(item.image_url);
                       return (
                         <div
                           key={item.id}
@@ -629,10 +632,10 @@ export function MenuManager({
                               />
                             )}
 
-                            {item.image_url && (
+                            {imageUrl && (
                               <div className="relative h-12 w-12 rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 shrink-0">
                                 <Image
-                                  src={resolveAssetUrl(item.image_url)!}
+                                  src={imageUrl}
                                   alt={item.name}
                                   fill
                                   sizes="48px"
@@ -922,17 +925,17 @@ export function MenuManager({
           <div className="space-y-1.5">
             <Label>Dish Photo (compressed to WebP automatically)</Label>
             <div className="flex items-center gap-3">
-              {itemImageUrl && (
+              {itemImageUrl && itemImagePreviewUrl ? (
                 <div className="relative h-16 w-16 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shrink-0">
                   <Image
-                    src={resolveAssetUrl(itemImageUrl)!}
+                    src={itemImagePreviewUrl}
                     alt="Dish preview"
                     fill
                     sizes="64px"
                     className="object-cover"
                   />
                 </div>
-              )}
+              ) : itemImageUrl ? <div className="grid h-16 w-16 place-items-center rounded-xl border text-zinc-400" title="Image preview unavailable"><ImageOff className="h-5 w-5" aria-hidden="true" /></div> : null}
               <label className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 dark:border-zinc-700 px-4 py-3 text-sm font-medium cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
                 {uploadingImage ? (
                   <Loader2 className="h-4 w-4 animate-spin" />

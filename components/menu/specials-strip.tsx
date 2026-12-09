@@ -34,6 +34,7 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
         }}
       >
         {specials.map((special) => {
+          const imageUrl = resolveAssetUrl(special.image_url);
           return (
             <article
               key={special.id}
@@ -49,10 +50,10 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
               }}
             >
               {/* Background image with overlay */}
-              {special.image_url && (
+              {imageUrl && (
                 <>
                   <Image
-                    src={resolveAssetUrl(special.image_url)!}
+                    src={imageUrl}
                     alt={special.title}
                     fill
                     sizes="(max-width: 640px) 75vw, 288px"
@@ -86,7 +87,7 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
               </div>
 
               {/* Fallback for no image */}
-              {!special.image_url && (
+              {!imageUrl && (
                 <div
                   className="absolute inset-0 bg-gradient-to-br from-brand/20 to-brand-soft"
                   style={{ zIndex: -1 }}
