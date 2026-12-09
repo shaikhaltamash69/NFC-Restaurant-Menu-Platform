@@ -74,20 +74,20 @@ export function HeroSection() {
             </div>
 
             {/* CTAs */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+            <div className="flex flex-col items-stretch gap-4 sm:flex-row sm:flex-wrap sm:items-center lg:flex-col lg:flex-nowrap lg:items-start 2xl:flex-row 2xl:flex-wrap 2xl:items-center">
               <Link
                 href={`/r/${SITE_CONFIG.demo.slug}`}
-                className="inline-flex items-center justify-center px-8 py-4 rounded-full gold-gradient text-vyapaar-navy font-bold text-lg shadow-lg hover:shadow-xl hover:scale-105 transition-all"
+                className="inline-flex min-h-14 shrink-0 items-center justify-center whitespace-nowrap rounded-full px-6 py-4 text-lg font-bold text-vyapaar-navy gold-gradient shadow-lg transition-all hover:shadow-xl hover:scale-105"
               >
                 See live demo
                 <svg className="w-5 h-5 ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </Link>
-              <QuoteButton className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-white/70 px-8 py-4 text-lg font-bold text-white transition-colors hover:bg-white/10">Get a quote</QuoteButton>
+              <QuoteButton className="inline-flex min-h-14 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-2 border-white/70 px-6 py-4 text-lg font-bold text-white transition-colors hover:bg-white/10">Get a quote</QuoteButton>
               <Link
                 href="/request-access"
-                className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-white/90 dark:bg-white/10 backdrop-blur border-2 border-white dark:border-white/30 text-vyapaar-navy dark:text-white font-bold text-lg hover:bg-white dark:hover:bg-white/20 transition-all shadow-md dark:shadow-none"
+                className="inline-flex min-h-14 shrink-0 items-center justify-center whitespace-nowrap rounded-full border-2 border-white bg-white/90 px-6 py-4 text-lg font-bold text-vyapaar-navy shadow-md transition-all hover:bg-white dark:border-white/30 dark:bg-white/10 dark:text-white dark:shadow-none dark:hover:bg-white/20 backdrop-blur"
               >
                 Request access
                 <svg className="w-5 h-5 ml-2" fill="currentColor" viewBox="0 0 24 24">
