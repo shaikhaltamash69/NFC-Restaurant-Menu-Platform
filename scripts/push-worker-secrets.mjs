@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 import { normalizeSecretValue } from "./normalize-secret.mjs";
+
+const scriptDirectory = dirname(fileURLToPath(import.meta.url));
+const wranglerConfig = readFileSync(resolve(scriptDirectory, "../wrangler.jsonc"), "utf8");
+const workerName = wranglerConfig.match(/^\s*"name"\s*:\s*"([^"]+)"/m)?.[1];
+if (!workerName) throw new Error("Could not read the Worker name from wrangler.jsonc");
 
 // Keep this allowlist aligned with secret-valued entries in .dev.vars.example.
 // Public configuration (URL, region, model names, feature switches) stays in Wrangler vars.
@@ -26,7 +34,7 @@ const values = Object.fromEntries(secretNames
 const skipped = secretNames.filter((name) => !values[name]);
 
 if (Object.keys(values).length > 0) {
-  const result = spawnSync("npx", ["wrangler", "secret", "bulk"], {
+  const result = spawnSync("npx", ["wrangler", "secret", "bulk", "--name", workerName], {
     input: JSON.stringify(values),
     encoding: "utf8",
     stdio: ["pipe", "pipe", "pipe"],
