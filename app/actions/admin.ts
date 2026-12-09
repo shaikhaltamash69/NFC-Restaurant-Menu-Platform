@@ -10,6 +10,7 @@ import {
 import { logAuditEvent } from "@/lib/audit";
 import { getDb } from "@/lib/db";
 import { deleteRestaurantImage } from "@/lib/storage";
+import { mergeProfileTheme } from "@/lib/profile-theme";
 import { socialUrlSchema } from "@/lib/social-url";
 
 function assertOwnerOrDev(effectiveRole: string) {
@@ -734,7 +735,7 @@ const profileSchema = z.object({
   logoUrl: z.string().nullable().optional(),
   coverUrl: z.string().nullable().optional(),
   themeColor: z.string().optional(),
-  themeFont: z.string().optional(),
+  themeFont: z.enum(["inter", "plus_jakarta", "playfair", "dm_sans"]).optional(),
 });
 
 export async function updateRestaurantProfileAction(input: z.infer<typeof profileSchema>) {
@@ -745,10 +746,10 @@ export async function updateRestaurantProfileAction(input: z.infer<typeof profil
     const parsed = profileSchema.parse(input);
     const db = getDb();
 
-    const theme = {
-      primary: parsed.themeColor || "#d97706",
-      font: parsed.themeFont || "inter",
-    };
+    const theme = mergeProfileTheme(ctx.restaurant.theme, {
+      primary: parsed.themeColor,
+      font: parsed.themeFont,
+    });
 
     await db.query(
       `UPDATE public.restaurants 

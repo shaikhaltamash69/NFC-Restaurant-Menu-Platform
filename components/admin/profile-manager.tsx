@@ -164,8 +164,8 @@ export function ProfileManager({
         websiteUrl,
         logoUrl,
         coverUrl,
-        themeColor: primaryColor,
-        themeFont: font,
+        themeColor: primaryColor.toLowerCase() === legacyThemeControls.primary.toLowerCase() ? undefined : primaryColor,
+        themeFont: font === legacyThemeControls.font ? undefined : font,
       });
       
       if (result.ok) {
@@ -553,14 +553,17 @@ export function ProfileManager({
               </div>
             </div>
 
-            {!isStaffOnly && (
-              <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
-                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                Save &amp; Publish Profile
-              </Button>
-            )}
           </CardContent>
         </Card>
+        {!isStaffOnly && (
+          <div className="flex flex-col gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-zinc-500">One save updates the branding, theme, and location details above.</p>
+            <Button type="submit" disabled={saving || uploading} className="w-full sm:w-auto">
+              {saving && <Loader2 className="h-4 w-4 animate-spin" />}
+              Save Profile
+            </Button>
+          </div>
+        )}
       </form>
 
       {/* Staff Accounts (P1) */}
