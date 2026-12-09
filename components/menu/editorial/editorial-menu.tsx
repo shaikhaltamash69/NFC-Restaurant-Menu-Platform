@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { ArrowUpDown, Clock3, MapPin, Moon, Search, Sun, Leaf, MessageCircle, Sparkles, Tag } from "lucide-react";
+import { ArrowUpDown, Clock3, MapPin, Moon, Search, Sun, Leaf, MessageCircle, Star, Tag } from "lucide-react";
 import { ItemSheet } from "../item-sheet";
 import { OfferAnnouncement } from "../offer-announcement";
 import { getRestaurantLinks } from "@/lib/menu-links";
@@ -40,11 +40,11 @@ function EditorialPromoPanels({ offers, specials, now, brand, text, onSelect }: 
         </article>)}</div>
       </div>}
       {activeSpecials.length > 0 && <div className={`${panel} ${offers.length ? "" : "md:col-span-2"}`}>
-        <div className={heading}><span className="inline-flex items-center gap-2"><Sparkles size={15} style={{ color: brand }} />Today&apos;s special</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{activeSpecials.length} featured</span></div>
+        <div className={heading}><span className="inline-flex items-center gap-2"><Star size={15} style={{ color: brand }} />Today&apos;s special</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{activeSpecials.length} featured</span></div>
         <div className="space-y-2">{activeSpecials.map((special) => {
           const imageUrl = resolveAssetUrl(special.image_url);
           return <button type="button" key={special.id} onClick={() => onSelect(special)} className="flex min-h-[66px] w-full items-center gap-3 rounded-xl border border-[var(--menu-border)] bg-[var(--menu-bg)] px-3 py-2 text-left transition hover:border-[var(--menu-brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
-            {imageUrl ? <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-surface)]"><Image src={imageUrl} alt="" fill sizes="48px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Sparkles size={17} aria-hidden="true" /></span>}
+            {imageUrl ? <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-surface)]"><Image src={imageUrl} alt="" fill sizes="48px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Star size={17} aria-hidden="true" /></span>}
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[var(--menu-text)]">{special.title.replace(/^today['’]s special\s*:?\s*/i, "")}</span>{special.description && <span className="mt-0.5 block truncate text-xs text-[var(--menu-text-muted)]">{special.description}</span>}</span>
             <span className="shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide" style={{ background: `color-mix(in srgb, ${brand} 12%, transparent)`, color: brand }}>Today</span>
           </button>;

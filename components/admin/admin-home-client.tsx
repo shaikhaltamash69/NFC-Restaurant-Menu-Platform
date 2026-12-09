@@ -10,7 +10,7 @@ import {
   Loader2,
   Nfc,
   Percent,
-  Sparkles,
+  Star,
   Trash2,
   UtensilsCrossed,
 } from "lucide-react";
@@ -187,7 +187,7 @@ export function AdminHomeClient({
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Sparkles className="h-4 w-4 text-[var(--primary)]" />
+              <Star className="h-4 w-4 text-[var(--primary)]" />
               Today&apos;s Special
             </CardTitle>
             {currentSpecial && (

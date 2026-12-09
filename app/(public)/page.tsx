@@ -4,7 +4,7 @@ import {
   Nfc,
   QrCode,
   ShieldCheck,
-  Sparkles,
+  FileSearch,
   Store,
   Terminal,
   Zap,
@@ -102,7 +102,7 @@ export default function HomePage() {
 
           <Card>
             <CardContent className="p-6 space-y-2.5">
-              <Sparkles className="h-6 w-6 text-[var(--primary)]" />
+              <FileSearch className="h-6 w-6 text-[var(--primary)]" />
               <h2 className="font-bold text-base">AI Menu Digitization</h2>
               <p className="text-sm text-zinc-600 dark:text-zinc-400">
                 Upload menu photos or PDFs in the developer console, review

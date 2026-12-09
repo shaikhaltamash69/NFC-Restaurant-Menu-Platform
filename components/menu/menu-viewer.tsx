@@ -11,7 +11,7 @@ import {
   Phone,
   Search,
   Share2,
-  Sparkles,
+  Star,
   Tag,
   UtensilsCrossed,
   X,
@@ -523,7 +523,7 @@ export function MenuViewer({
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                     style={{ backgroundColor: primaryColor }}
                   >
-                    <Sparkles className="h-5 w-5" />
+                    <Star className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">

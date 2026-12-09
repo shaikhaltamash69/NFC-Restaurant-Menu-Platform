@@ -11,7 +11,7 @@ import {
   Loader2,
   Plus,
   Rocket,
-  Sparkles,
+  FileSearch,
   Trash2,
   Upload,
   UserCog,
@@ -373,7 +373,7 @@ export function DigitizationStudio({
           variant={mode === "ai" ? "default" : "outline"}
           onClick={() => setMode("ai")}
         >
-          <Sparkles className="h-4 w-4" />
+          <FileSearch className="h-4 w-4" />
           AI Menu Photo/PDF Extraction
         </Button>
         <Button

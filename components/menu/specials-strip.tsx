@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { Sparkles } from "lucide-react";
+import { Star } from "lucide-react";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import type { DailySpecial } from "@/types/database";
 
@@ -21,7 +21,7 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
     <section className="py-4">
       {/* Section header */}
       <div className="flex items-center gap-2 mb-3">
-        <Sparkles className="h-5 w-5 text-brand" />
+        <Star className="h-5 w-5 text-brand" />
         <h2 className="text-lg font-bold">Today's Specials</h2>
       </div>
 
@@ -67,7 +67,7 @@ export function SpecialsStrip({ specials, lang, onClick }: SpecialsStripProps) {
                 {/* Top badge */}
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-brand/90 backdrop-blur-sm text-white text-xs font-bold">
-                    <Sparkles className="h-3 w-3" />
+                    <Star className="h-3 w-3" />
                     Today's Special
                   </div>
                 </div>
