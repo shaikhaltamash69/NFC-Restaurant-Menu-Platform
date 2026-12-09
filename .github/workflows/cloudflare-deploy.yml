@@ -71,28 +71,96 @@ jobs:
         run: |
           set -euo pipefail
           base="$NEXT_PUBLIC_APP_URL"
-          check_status() {
-            local method="$1" path="$2" expected="$3" actual
-            actual="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 30 -X "$method" "$base$path")"
-            if [[ "$actual" != "$expected" ]]; then
-              echo "FAIL $method $path: expected HTTP $expected, received HTTP $actual" >&2
-              exit 1
+          health_url="${base%/}/api/health"
+          ready=0
+          start_time="$(date +%s)"
+          curl_error_file="$(mktemp)"
+          for attempt in {1..20}; do
+            if actual="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 15 "$health_url" 2>"$curl_error_file")"; then
+              echo "Readiness attempt $attempt/20: HTTP $actual"
+              if [[ "$actual" == "200" ]]; then
+                ready=1
+                break
+              fi
+            else
+              curl_status=$?
+              detail="$(tr '\n' ' ' < "$curl_error_file" | cut -c1-240)"
+              echo "Readiness attempt $attempt/20: curl error $curl_status: $detail"
             fi
-            echo "PASS $method $path: HTTP $actual"
+            if [[ "$attempt" != "20" ]]; then
+              elapsed=$(( $(date +%s) - start_time ))
+              wait_seconds=$(( attempt * 15 - elapsed ))
+              if ((wait_seconds > 0)); then sleep "$wait_seconds"; fi
+            fi
+          done
+          rm -f "$curl_error_file"
+          if [[ "$ready" != "1" ]]; then
+            echo "Preview did not return HTTP 200 from /api/health after 20 attempts (up to 5 minutes)." >&2
+            exit 1
+          fi
+
+          check_status() {
+            local method="$1" path="$2" expected="$3" actual curl_status detail attempt error_file
+            error_file="$(mktemp)"
+            for attempt in {1..4}; do
+              if actual="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 30 -X "$method" "$base$path" 2>"$error_file")"; then
+                curl_status=0
+              else
+                curl_status=$?
+              fi
+              if [[ "$curl_status" != "0" ]]; then
+                detail="$(tr '\n' ' ' < "$error_file" | cut -c1-240)"
+                echo "Attempt $attempt/4 $method $path: curl error $curl_status: $detail" >&2
+              elif [[ "$actual" == "$expected" ]]; then
+                echo "PASS $method $path: HTTP $actual (attempt $attempt/4)"
+                rm -f "$error_file"
+                return 0
+              else
+                echo "Attempt $attempt/4 $method $path: expected HTTP $expected, received HTTP $actual" >&2
+              fi
+              if [[ "$attempt" != "4" ]]; then sleep 5; fi
+            done
+            rm -f "$error_file"
+            echo "FAIL $method $path after the initial attempt and 3 retries (expected HTTP $expected)." >&2
+            return 1
+          }
+
+          check_redirect() {
+            local path="$1" status redirect curl_status detail attempt error_file headers_file
+            error_file="$(mktemp)"
+            headers_file="$(mktemp)"
+            for attempt in {1..4}; do
+              if status="$(curl --silent --show-error --output /dev/null --dump-header "$headers_file" --write-out '%{http_code}' --max-time 30 "$base$path" 2>"$error_file")"; then
+                curl_status=0
+              else
+                curl_status=$?
+              fi
+              if [[ "$curl_status" != "0" ]]; then
+                detail="$(tr '\n' ' ' < "$error_file" | cut -c1-240)"
+                echo "Attempt $attempt/4 GET $path: curl error $curl_status: $detail" >&2
+              else
+                redirect="$(tr -d '\r' < "$headers_file" | awk 'tolower($1) == "location:" { $1=""; sub(/^[[:space:]]+/, ""); location=$0 } END { print location }')"
+                if [[ ( "$status" == "307" || "$status" == "308" ) && "$redirect" == *"/login"* ]]; then
+                  echo "PASS GET $path: HTTP $status redirects to /login (attempt $attempt/4)"
+                  rm -f "$error_file"
+                  rm -f "$headers_file"
+                  return 0
+                fi
+                echo "Attempt $attempt/4 GET $path: expected a redirect to /login; received HTTP $status with Location '${redirect:-missing}'" >&2
+              fi
+              if [[ "$attempt" != "4" ]]; then sleep 5; fi
+            done
+            rm -f "$error_file"
+            rm -f "$headers_file"
+            echo "FAIL GET $path after the initial attempt and 3 retries (expected a redirect to /login)." >&2
+            return 1
           }
           check_status GET /api/health 200
           check_status GET /r/bombay-spice-house 200
           check_status GET /login 200
 
           for path in /admin /dev; do
-            response="$(curl --silent --show-error --output /dev/null --write-out '%{http_code} %{redirect_url}' --max-time 30 --max-redirs 0 "$base$path" || true)"
-            status="${response%% *}"
-            redirect="${response#* }"
-            if [[ "$status" != 307 && "$status" != 308 ]] || [[ "$redirect" != *"/login"* ]]; then
-              echo "FAIL GET $path: expected a redirect to /login; received $response" >&2
-              exit 1
-            fi
-            echo "PASS GET $path: HTTP $status redirects to /login"
+            check_redirect "$path"
           done
           check_status POST /api/track 204
 
@@ -130,3 +198,12 @@ jobs:
             echo
             echo "The preview is on workers.dev. No custom domain was configured."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        shell: bash
+        run: |
+          if [[ -f scripts/smoke.mjs ]]; then
+            node scripts/smoke.mjs "$NEXT_PUBLIC_APP_URL" bombay-spice-house
+          else
+            echo "SKIP: scripts/smoke.mjs is not present on this branch."
+          fi
