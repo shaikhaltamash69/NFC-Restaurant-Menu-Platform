@@ -1,3 +1,5 @@
+import { normalizeWhatsApp, whatsappHref } from "@/lib/phone";
+
 /**
  * TapMenu by Vyapaar - Site Configuration
  * Single source of truth for brand info, contact details, and links
@@ -12,11 +14,10 @@ export const SITE_CONFIG = {
   
   // Vyapaar contact
   contact: {
-    whatsapp: {
-      number: "919372194085",
-      displayNumber: "+91 93721 94085",
-      link: "https://wa.me/919372194085",
-    },
+    contacts: [
+      { label: "WhatsApp", number: "919372194085", display: "+91 93721 94085" },
+      { label: "WhatsApp", number: "919136786098", display: "+91 91367 86098" },
+    ],
     email: "vyapaar.business@gmail.com",
   },
   
@@ -29,12 +30,12 @@ export const SITE_CONFIG = {
     },
     linkCard: {
       name: "LinkCard",
-      url: "https://myvyapaar.pages.dev/#linkcard",
+      url: "https://myvyapaar.pages.dev/#products",
       description: "Your Digital Identity",
     },
     tapCard: {
       name: "TapCard",
-      url: "https://myvyapaar.pages.dev/#tapcard",
+      url: "https://myvyapaar.pages.dev/#products",
       description: "Your Business Card",
     },
     tapMenu: {
@@ -54,6 +55,8 @@ export const SITE_CONFIG = {
   legal: {
     year: new Date().getFullYear(),
     owner: "Vyapaar",
+    lastUpdated: "December 2026",
+    reviewed: false,
   },
 } as const;
 
@@ -61,8 +64,16 @@ export const SITE_CONFIG = {
  * Generate WhatsApp link with pre-filled message
  */
 export function getWhatsAppLink(message: string): string {
-  const encoded = encodeURIComponent(message);
-  return `${SITE_CONFIG.contact.whatsapp.link}?text=${encoded}`;
+  const number = SITE_CONFIG.contact.contacts[0]?.number;
+  return whatsappHref(number, message) ?? "#";
+}
+
+export function getWhatsAppContactLink(number: string, message?: string): string | null {
+  return whatsappHref(number, message);
+}
+
+export function getPrimaryWhatsAppNumber(): string {
+  return normalizeWhatsApp(SITE_CONFIG.contact.contacts[0]?.number) ?? "919372194085";
 }
 
 /**

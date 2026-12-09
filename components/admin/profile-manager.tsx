@@ -27,6 +27,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { getProfileHints } from "@/lib/profile-hints";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   AuditLog,
@@ -102,6 +103,14 @@ export function ProfileManager({
   const [uploadErrorDetail, setUploadErrorDetail] = React.useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [showPreview, setShowPreview] = React.useState(false);
+  const [profileHintsDismissed, setProfileHintsDismissed] = React.useState(false);
+  const profileHints = React.useMemo(() => getProfileHints({
+    name,
+    address,
+    city,
+    instagramUrl,
+    websiteUrl,
+  }), [name, address, city, instagramUrl, websiteUrl]);
 
   async function handleUpload(
     kind: "logos" | "covers",
@@ -267,6 +276,20 @@ export function ProfileManager({
           </a>
         </div>
       </div>
+
+      {profileHints.length > 0 && !profileHintsDismissed && (
+        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="font-semibold">Quick profile check</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {profileHints.map((hint) => <li key={hint}>{hint}</li>)}
+              </ul>
+            </div>
+            <button type="button" onClick={() => setProfileHintsDismissed(true)} className="min-h-11 shrink-0 rounded-lg px-3 font-medium underline">Dismiss</button>
+          </div>
+        </div>
+      )}
 
       {showPreview && (
         <Card className="overflow-hidden">
@@ -500,6 +523,7 @@ export function ProfileManager({
                   value={whatsapp}
                   onChange={(e) => setWhatsapp(e.target.value)}
                 />
+                <p className="text-xs text-zinc-500">10-digit number, we add +91.</p>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="rest-hours">Opening Hours</Label>

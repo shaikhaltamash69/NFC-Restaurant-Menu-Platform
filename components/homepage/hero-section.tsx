@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { NfcStand } from "@/components/homepage/nfc-stand";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { QuoteButton } from "@/components/homepage/quote-button";
 
 export function HeroSection() {
   return (
@@ -83,6 +84,7 @@ export function HeroSection() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                 </svg>
               </Link>
+              <QuoteButton className="inline-flex min-h-11 items-center justify-center rounded-full border-2 border-white/70 px-8 py-4 text-lg font-bold text-white transition-colors hover:bg-white/10">Get a quote</QuoteButton>
               <Link
                 href="/request-access"
                 className="inline-flex items-center justify-center px-8 py-4 rounded-full bg-white/90 dark:bg-white/10 backdrop-blur border-2 border-white dark:border-white/30 text-vyapaar-navy dark:text-white font-bold text-lg hover:bg-white dark:hover:bg-white/20 transition-all shadow-md dark:shadow-none"

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { signOutAction } from "@/app/actions/auth";
-import { SITE_CONFIG } from "@/lib/site-config";
+import { getWhatsAppLink } from "@/lib/site-config";
 import { auth } from "@/lib/auth/server";
 import { getDb } from "@/lib/db";
 
@@ -23,7 +23,7 @@ export default async function PendingPage({ searchParams }: { searchParams: Prom
       ? "Your account exists, but it is not linked to a restaurant yet. Our team can connect it for you."
       : "Your account does not have access yet. Our team will review your request and contact you.";
   const contactText = `Hi! I need help with TapMenu access. My signed-in email is ${session.user.email ?? "not available"}.`;
-  const contactUrl = `${SITE_CONFIG.contact.whatsapp.link}?text=${encodeURIComponent(contactText)}`;
+  const contactUrl = getWhatsAppLink(contactText);
 
   return <AuthLayout>
     <section className="space-y-5 rounded-2xl border border-zinc-200 bg-white p-8 text-center shadow-xl dark:border-zinc-800 dark:bg-zinc-900">

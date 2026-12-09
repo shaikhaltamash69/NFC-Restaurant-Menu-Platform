@@ -12,6 +12,7 @@ import { resolveAssetUrl } from "@/lib/asset-url";
 import { EditorialMenu } from "@/components/menu/editorial/editorial-menu";
 import { parseRestaurantTheme } from "@/lib/theme-schema";
 import { ThemePreviewRuntime } from "@/components/menu/editorial/theme-preview-runtime";
+import { SITE_CONFIG } from "@/lib/site-config";
 
 export async function generateStaticParams() {
   const slugs = await getActiveRestaurantSlugs();
@@ -23,10 +24,13 @@ export async function generateMetadata(props: {
 }): Promise<Metadata> {
   const { slug } = await props.params;
   const res = await getPublicMenuBySlug(slug);
+  const canonicalUrl = new URL(`/r/${encodeURIComponent(slug)}`, SITE_CONFIG.url).toString();
 
   if (res.kind !== "ok") {
     return {
       title: "Menu Unavailable",
+      alternates: { canonical: canonicalUrl },
+      openGraph: { url: canonicalUrl },
     };
   }
 
@@ -48,10 +52,12 @@ export async function generateMetadata(props: {
   return {
     title,
     description,
+    alternates: { canonical: canonicalUrl },
     openGraph: {
       title,
       description,
       type: "website",
+      url: canonicalUrl,
       images: [shareImage],
     },
     twitter: {

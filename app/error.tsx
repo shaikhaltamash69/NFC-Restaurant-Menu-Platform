@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AlertCircle, Home, RefreshCw } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { Button } from "@/components/ui/button";
+import { getWhatsAppLink } from "@/lib/site-config";
 
 export default function Error({
   error,
@@ -69,7 +70,7 @@ export default function Error({
           <p>
             Still having issues?{" "}
             <a
-              href="https://wa.me/919372194085?text=Hi!%20I%20encountered%20an%20error%20on%20TapMenu."
+              href={getWhatsAppLink("Hi! I encountered an error on TapMenu.")}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-[#0a1a33] dark:text-blue-400 hover:underline"
