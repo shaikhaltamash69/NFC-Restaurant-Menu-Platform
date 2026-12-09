@@ -5,10 +5,10 @@ import { accessRequestSchema, shouldUpdateRecentRequest } from "@/lib/access-req
 import { buildRequestWhatsAppLink } from "@/lib/access-request-links";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getDb } from "@/lib/db";
-import { SITE_CONFIG } from "@/lib/site-config";
+import { getPrimaryWhatsAppNumber } from "@/lib/site-config";
 
 export type AccessRequestResult =
-  | { ok: true; whatsappLink?: string }
+  | { ok: true; whatsappLink?: string | null }
   | { ok: false; message: string };
 
 export async function submitAccessRequest(_previous: AccessRequestResult, formData: FormData): Promise<AccessRequestResult> {
@@ -76,7 +76,7 @@ export async function submitAccessRequest(_previous: AccessRequestResult, formDa
 
   return {
     ok: true,
-    whatsappLink: buildRequestWhatsAppLink(SITE_CONFIG.contact.whatsapp.number, {
+    whatsappLink: buildRequestWhatsAppLink(getPrimaryWhatsAppNumber(), {
       name: data.name,
       email: data.email,
       restaurantName: data.restaurantName,

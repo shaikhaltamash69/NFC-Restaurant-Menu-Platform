@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
-import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
+import { QuoteButton } from "@/components/homepage/quote-button";
 
 export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -71,14 +71,11 @@ export function Navbar() {
             >
               Owner login
             </Link>
-            <a
-              href={getWhatsAppLink(WHATSAPP_MESSAGES.getQuote)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-4 py-2 rounded-full gold-gradient text-vyapaar-navy font-semibold text-sm hover:shadow-lg hover:scale-105 transition-all"
+            <QuoteButton
+              className="inline-flex min-h-11 items-center rounded-full px-4 py-2 gold-gradient text-vyapaar-navy font-semibold text-sm hover:shadow-lg hover:scale-105 transition-all"
             >
               Get a quote
-            </a>
+            </QuoteButton>
           </div>
         </div>
       </div>

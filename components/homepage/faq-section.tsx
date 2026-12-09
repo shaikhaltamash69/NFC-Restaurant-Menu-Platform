@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { getWhatsAppLink, WHATSAPP_MESSAGES } from "@/lib/site-config";
+import { QuoteButton } from "@/components/homepage/quote-button";
 
 export function FAQSection() {
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -24,14 +25,7 @@ export function FAQSection() {
       answer: (
         <>
           Pricing depends on your menu size and customization needs.{" "}
-          <a
-            href={getWhatsAppLink(WHATSAPP_MESSAGES.getQuote)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-platform-brand hover:underline font-medium"
-          >
-            Message us on WhatsApp
-          </a>
+          <QuoteButton className="min-h-11 text-platform-brand hover:underline font-medium">Message us on WhatsApp</QuoteButton>
           {" "}for an exact quote — a real person replies.
         </>
       ),

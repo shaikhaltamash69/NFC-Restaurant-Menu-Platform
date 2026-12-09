@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { QuoteButton } from "@/components/homepage/quote-button";
 
 export function DemoCTA() {
   return (
@@ -18,15 +19,18 @@ export function DemoCTA() {
           Try our live demo menu. This is exactly what your guests will see when they tap.
         </p>
 
-        <Link
-          href={`/r/${SITE_CONFIG.demo.slug}`}
-          className="inline-flex items-center justify-center px-10 py-5 rounded-full gold-gradient text-vyapaar-navy font-bold text-xl shadow-2xl hover:shadow-vyapaar-gold/50 hover:scale-105 transition-all"
-        >
-          Open live demo
-          <svg className="w-6 h-6 ml-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
-          </svg>
-        </Link>
+        <div className="flex flex-col items-center justify-center gap-4 sm:flex-row">
+          <Link
+            href={`/r/${SITE_CONFIG.demo.slug}`}
+            className="inline-flex min-h-11 items-center justify-center rounded-full gold-gradient px-10 py-5 text-xl font-bold text-vyapaar-navy shadow-2xl transition-all hover:shadow-vyapaar-gold/50 hover:scale-105"
+          >
+            Open live demo
+            <svg className="ml-3 h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
+            </svg>
+          </Link>
+          <QuoteButton className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/70 px-8 py-5 text-lg font-semibold text-white hover:bg-white/10">Get a quote</QuoteButton>
+        </div>
 
         <p className="mt-6 text-base text-white/80">
           Full menu · Live offers · Dark mode · Multi-language

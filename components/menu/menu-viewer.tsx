@@ -29,6 +29,8 @@ import {
 import { cn, formatINR } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import { formatHalfFullSummary } from "@/lib/portion-pricing";
+import { normalizeTel, whatsappHref } from "@/lib/phone";
+import { MenuFooterCredit } from "@/components/menu/menu-footer-credit";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
@@ -71,6 +73,8 @@ export function MenuViewer({
   isEmbedded?: boolean;
 }) {
   const { restaurant, categories, items, offers, specials } = data;
+  const phoneHref = normalizeTel(restaurant.phone);
+  const whatsappLink = whatsappHref(restaurant.whatsapp);
   const coverImageUrl = resolveAssetUrl(restaurant.cover_url);
   const logoImageUrl = resolveAssetUrl(restaurant.logo_url);
 
@@ -438,18 +442,18 @@ export function MenuViewer({
           </div>
 
           <div className="mt-3 flex flex-wrap gap-2">
-            {restaurant.phone && (
+            {phoneHref && (
               <a
-                href={`tel:${restaurant.phone.replace(/\s+/g, "")}`}
+                href={`tel:${phoneHref}`}
                 className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 dark:border-zinc-700 px-3 py-1.5 text-xs font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
               >
                 <Phone className="h-3.5 w-3.5" />
                 Call
               </a>
             )}
-            {restaurant.whatsapp && (
+            {whatsappLink && (
               <a
-                href={`https://wa.me/${restaurant.whatsapp.replace(/[^0-9]/g, "")}`}
+                href={whatsappLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 dark:bg-emerald-950/40 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 px-3 py-1.5 text-xs font-medium"
@@ -833,16 +837,7 @@ export function MenuViewer({
         {/* Footer - Powered by TapMenu */}
         {!isEmbedded && (
           <footer className="mt-6 py-4 px-4 border-t border-zinc-100 dark:border-zinc-800 text-center">
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 hover:text-[#0a1a33] dark:hover:text-white transition-colors"
-            >
-              <span>Powered by</span>
-              <span className="font-bold text-[#0a1a33] dark:text-white">TapMenu</span>
-              <span className="text-zinc-400 dark:text-zinc-500">by Vyapaar</span>
-            </a>
+            <MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} />
           </footer>
         )}
       </div>

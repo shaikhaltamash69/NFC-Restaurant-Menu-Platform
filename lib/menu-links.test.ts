@@ -16,4 +16,10 @@ describe("restaurant contact links", () => {
     expect(links.map(({ label }) => label)).toEqual(["Directions", "WhatsApp", "Instagram"]);
     expect(links[1].href).toBe("https://wa.me/919876543210");
   });
+
+  it("normalizes restaurant phone and WhatsApp numbers before building contact links", () => {
+    const links = getRestaurantLinks({ ...base, phone: "09136786098", whatsapp: "9136786098" });
+    expect(links.find(({ label }) => label === "Call")?.href).toBe("tel:+919136786098");
+    expect(links.find(({ label }) => label === "WhatsApp")?.href).toBe("https://wa.me/919136786098");
+  });
 });

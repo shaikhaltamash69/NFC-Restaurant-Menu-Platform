@@ -4,6 +4,7 @@ Use this checklist for the production deployment and the first restaurant onboar
 
 ## Before deployment
 
+- [ ] Have a qualified person review the Privacy Policy and Terms of Service before launch. Keep both pages `noindex` until that review is complete and `SITE_CONFIG.legal.reviewed` is deliberately set to `true`.
 - [ ] Apply database migrations in order in the Neon SQL editor: `005_pending_role_and_invites.sql`, `006_access_requests.sql`, and `007_menu_view_dedupe.sql`. The app does not run migrations automatically.
 - [ ] Set the production environment variables from `.env.example`: `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `NEON_AUTH_BASE_URL`, `NEON_AUTH_JWKS_URL`, `NEON_AUTH_COOKIE_SECRET`, `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `NEXT_PUBLIC_APP_URL`, `REQUIRE_VERIFIED_EMAIL`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `REVALIDATE_SECRET`, and `ANALYTICS_SALT`. Only configure provider keys the deployment uses; `ANALYTICS_SALT` must be a long random secret and must remain stable between deploys.
 - [ ] Set `NEXT_PUBLIC_APP_URL` to the final HTTPS domain and configure that domain in Neon Auth.

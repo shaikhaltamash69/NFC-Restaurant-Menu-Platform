@@ -1,16 +1,26 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { Shield, ArrowLeft } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
-import { SITE_CONFIG } from "@/lib/site-config";
+import { SITE_CONFIG, getWhatsAppLink } from "@/lib/site-config";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Privacy Policy — TapMenu by Vyapaar",
   description: "How we collect, use, and protect your information when you use TapMenu digital menu services.",
-  robots: "noindex", // Hide from search engines until legal review is complete
+  alternates: { canonical: "/privacy" },
+  robots: SITE_CONFIG.legal.reviewed ? { index: true, follow: true } : { index: false, follow: false },
+  openGraph: {
+    title: "Privacy Policy — TapMenu by Vyapaar",
+    description: "How we collect, use, and protect your information when you use TapMenu digital menu services.",
+    url: "/privacy",
+    type: "website",
+    siteName: SITE_CONFIG.name,
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "TapMenu by Vyapaar" }],
+  },
 };
 
 export default function PrivacyPage() {
-  const lastUpdated = "January 2025";
+  const lastUpdated = SITE_CONFIG.legal.lastUpdated;
 
   return (
     <main className="min-h-dvh bg-white dark:bg-zinc-950">
@@ -65,7 +75,6 @@ export default function PrivacyPage() {
               <ul className="list-disc pl-6 space-y-2 text-zinc-700 dark:text-zinc-300">
                 <li>Account information (name, email, phone number)</li>
                 <li>Restaurant details (name, address, menu data, pricing, images)</li>
-                <li>Payment information (processed by third-party payment providers)</li>
                 <li>Usage data (dashboard activity, feature usage, login times)</li>
               </ul>
 
@@ -101,7 +110,9 @@ export default function PrivacyPage() {
               We do not sell your personal information. We may share data with:
             </p>
             <ul className="list-disc pl-6 space-y-2 text-zinc-700 dark:text-zinc-300">
-              <li><strong>Service Providers:</strong> Cloud hosting (AWS, Neon), analytics, payment processing</li>
+              <li><strong>Cloud hosting:</strong> Cloudflare</li>
+              <li><strong>Database, authentication, and object storage:</strong> Neon</li>
+              <li><strong>Menu digitisation:</strong> Google (Gemini) and Groq process menu images or documents submitted for extraction</li>
               <li><strong>Legal Requirements:</strong> When required by law or to protect rights</li>
               <li><strong>Business Transfers:</strong> In case of merger or acquisition</li>
             </ul>
@@ -110,7 +121,7 @@ export default function PrivacyPage() {
           <section className="space-y-4">
             <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Data Security</h2>
             <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">
-              We implement industry-standard security measures including encrypted connections (HTTPS), secure authentication, and regular security audits. However, no method of transmission over the internet is 100% secure.
+              We use HTTPS for data in transit and authenticated access controls for account features. No method of transmission or storage over the internet is completely secure.
             </p>
           </section>
 
@@ -171,12 +182,12 @@ export default function PrivacyPage() {
               <p className="text-sm text-zinc-700 dark:text-zinc-300">
                 WhatsApp:{" "}
                 <a
-                  href={SITE_CONFIG.contact.whatsapp.link}
+                  href={getWhatsAppLink("")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-medium text-[#0a1a33] dark:text-blue-400 hover:underline"
                 >
-                  {SITE_CONFIG.contact.whatsapp.displayNumber}
+                  {SITE_CONFIG.contact.contacts[0].display}
                 </a>
               </p>
             </div>

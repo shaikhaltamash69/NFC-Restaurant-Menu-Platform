@@ -43,7 +43,7 @@ type OwnerInvite = {
   slug: string;
   email: string;
   link: string;
-  whatsappLink: string;
+  whatsappLink: string | null;
   mailtoLink: string;
 };
 
@@ -146,7 +146,7 @@ export function DevRestaurantsClient({
         status,
       });
       setWizardOpen(false);
-      if ("inviteLink" in res && res.inviteLink && res.inviteEmail && res.whatsappLink && res.mailtoLink) {
+      if ("inviteLink" in res && res.inviteLink && res.inviteEmail && res.mailtoLink) {
         setOwnerInvite({
           id: res.id,
           slug: res.slug,
@@ -248,14 +248,14 @@ export function DevRestaurantsClient({
             <Button type="button" onClick={() => navigator.clipboard.writeText(ownerInvite.link)}>
               <Copy className="h-4 w-4" /> Copy invite
             </Button>
-            <a
+            {ownerInvite.whatsappLink && <a
               href={ownerInvite.whatsappLink}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white"
             >
               Share on WhatsApp
-            </a>
+            </a>}
             <a
               href={ownerInvite.mailtoLink}
               className="inline-flex items-center rounded-lg border border-emerald-400 px-4 py-2 text-sm font-medium text-emerald-950 dark:text-emerald-100"

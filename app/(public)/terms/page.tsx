@@ -1,16 +1,26 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import { FileText, ArrowLeft } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
-import { SITE_CONFIG } from "@/lib/site-config";
+import { SITE_CONFIG, getWhatsAppLink } from "@/lib/site-config";
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Terms of Service — TapMenu by Vyapaar",
   description: "Terms and conditions for using TapMenu digital menu platform for restaurants.",
-  robots: "noindex", // Hide from search engines until legal review is complete
+  alternates: { canonical: "/terms" },
+  robots: SITE_CONFIG.legal.reviewed ? { index: true, follow: true } : { index: false, follow: false },
+  openGraph: {
+    title: "Terms of Service — TapMenu by Vyapaar",
+    description: "Terms and conditions for using TapMenu digital menu platform for restaurants.",
+    url: "/terms",
+    type: "website",
+    siteName: SITE_CONFIG.name,
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "TapMenu by Vyapaar" }],
+  },
 };
 
 export default function TermsPage() {
-  const lastUpdated = "January 2025";
+  const lastUpdated = SITE_CONFIG.legal.lastUpdated;
 
   return (
     <main className="min-h-dvh bg-white dark:bg-zinc-950">
@@ -119,20 +129,16 @@ export default function TermsPage() {
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Payment & Billing</h2>
-            <ul className="list-disc pl-6 space-y-2 text-zinc-700 dark:text-zinc-300">
-              <li>Pricing is determined by subscription plan and communicated before purchase</li>
-              <li>Payments are processed securely through third-party providers</li>
-              <li>Subscriptions renew automatically unless cancelled</li>
-              <li>Refunds are subject to our refund policy (contact support for details)</li>
-              <li>We reserve the right to change pricing with 30 days notice</li>
-            </ul>
+            <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Plans and Fees</h2>
+            <p className="text-zinc-700 dark:text-zinc-300 leading-relaxed">
+              Any fees and plan conditions applicable to your account will be explained separately before you choose a paid service. No price or plan terms are created by this document.
+            </p>
           </section>
 
           <section className="space-y-4">
             <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Service Availability</h2>
             <ul className="list-disc pl-6 space-y-2 text-zinc-700 dark:text-zinc-300">
-              <li>We strive for 99.9% uptime but do not guarantee uninterrupted service</li>
+              <li>Service access may be interrupted by maintenance, outages, or events beyond our control; uninterrupted availability is not guaranteed</li>
               <li>Scheduled maintenance will be communicated in advance when possible</li>
               <li>We are not liable for service interruptions beyond our control</li>
               <li>We reserve the right to modify or discontinue features with notice</li>
@@ -146,7 +152,7 @@ export default function TermsPage() {
               <Link href="/privacy" className="font-medium text-[#0a1a33] dark:text-blue-400 hover:underline">
                 Privacy Policy
               </Link>
-              . We implement industry-standard security measures, but you acknowledge that no system is completely secure.
+              . We use HTTPS for data in transit and authenticated access controls. No system is completely secure.
             </p>
           </section>
 
@@ -213,12 +219,12 @@ export default function TermsPage() {
               <p className="text-sm text-zinc-700 dark:text-zinc-300">
                 WhatsApp:{" "}
                 <a
-                  href={SITE_CONFIG.contact.whatsapp.link}
+                  href={getWhatsAppLink("")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="font-medium text-[#0a1a33] dark:text-blue-400 hover:underline"
                 >
-                  {SITE_CONFIG.contact.whatsapp.displayNumber}
+                  {SITE_CONFIG.contact.contacts[0].display}
                 </a>
               </p>
             </div>

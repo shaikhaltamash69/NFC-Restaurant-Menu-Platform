@@ -1,3 +1,5 @@
+import { whatsappHref } from "@/lib/phone";
+
 export interface RequestContact {
   name: string;
   email: string;
@@ -5,7 +7,7 @@ export interface RequestContact {
   city?: string | null;
 }
 
-export function buildRequestWhatsAppLink(number: string, details: RequestContact): string {
+export function buildRequestWhatsAppLink(number: string, details: RequestContact): string | null {
   const text = [
     "Hi! I submitted a TapMenu access request.",
     `Name: ${details.name}`,
@@ -13,13 +15,12 @@ export function buildRequestWhatsAppLink(number: string, details: RequestContact
     `Restaurant: ${details.restaurantName}`,
     details.city ? `City: ${details.city}` : "",
   ].filter(Boolean).join("\n");
-  return `https://wa.me/${number.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
+  return whatsappHref(number, text);
 }
 
-export function buildInviteWhatsAppLink(phone: string, details: RequestContact, inviteLink: string): string {
+export function buildInviteWhatsAppLink(phone: string, details: RequestContact, inviteLink: string): string | null {
   const text = `Hi ${details.name}, your TapMenu invite for ${details.restaurantName} is ready: ${inviteLink}`;
-  const recipient = phone.replace(/\D/g, "");
-  return `https://wa.me/${recipient}?text=${encodeURIComponent(text)}`;
+  return whatsappHref(phone, text);
 }
 
 export function buildInviteMailtoLink(details: RequestContact, inviteLink: string): string {

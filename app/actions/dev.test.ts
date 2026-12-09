@@ -59,7 +59,7 @@ describe("createRestaurantAction owner onboarding", () => {
       id: restaurantId,
       inviteEmail: "owner@example.com",
       inviteLink: "https://tapmenu.example/signup?invite=one-time",
-      whatsappLink: expect.stringContaining("https://wa.me/?text="),
+      whatsappLink: null,
       mailtoLink: expect.stringContaining("mailto:owner@example.com"),
     });
   });

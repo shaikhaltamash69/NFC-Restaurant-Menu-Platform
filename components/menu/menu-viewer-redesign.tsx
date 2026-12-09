@@ -18,6 +18,7 @@ import { isOfferActiveAt } from "@/lib/pricing";
 import { toDisplayCase } from "@/lib/utils";
 import { getRestaurantLinks } from "@/lib/menu-links";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { MenuFooterCredit } from "@/components/menu/menu-footer-credit";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
@@ -594,7 +595,7 @@ export function MenuViewerRedesign({
             </div>
             {openingHours.length > 0 && <div><h3 className="font-medium text-text">Opening hours</h3><ul>{openingHours.map((hours, i) => <li key={`${i}-${hours}`}>{hours}</li>)}</ul></div>}
           </div>
-          <p className="border-t border-border pt-4 text-center text-xs">Powered by TapMenu</p>
+          <MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} />
         </div>
       </footer>
 

@@ -1,3 +1,5 @@
+import { normalizeTel, whatsappHref } from "@/lib/phone";
+
 export type RestaurantContact = {
   name: string;
   address?: string | null;
@@ -24,12 +26,12 @@ export function getRestaurantLinks(restaurant: RestaurantContact) {
   const location = [restaurant.address, restaurant.city].filter(Boolean).join(", ");
   const directions = safeHttpUrl(restaurant.google_maps_url) ??
     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${restaurant.name} ${location}`.trim())}`;
-  const phone = restaurant.phone?.trim() || null;
-  const whatsappDigits = restaurant.whatsapp?.replace(/\D/g, "") || null;
+  const phone = normalizeTel(restaurant.phone);
+  const whatsapp = whatsappHref(restaurant.whatsapp);
   return [
     ...(directions ? [{ label: "Directions", href: directions, external: true }] : []),
     ...(phone ? [{ label: "Call", href: `tel:${phone}`, external: false }] : []),
-    ...(whatsappDigits ? [{ label: "WhatsApp", href: `https://wa.me/${whatsappDigits}`, external: true }] : []),
+    ...(whatsapp ? [{ label: "WhatsApp", href: whatsapp, external: true }] : []),
     ...(safeHttpUrl(restaurant.instagram_url) ? [{ label: "Instagram", href: safeHttpUrl(restaurant.instagram_url)!, external: true }] : []),
     ...(safeHttpUrl(restaurant.website_url) ? [{ label: "Website", href: safeHttpUrl(restaurant.website_url)!, external: true }] : []),
   ];

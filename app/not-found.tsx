@@ -1,3 +1,4 @@
+import { getWhatsAppLink } from "@/lib/site-config";
 import Link from "next/link";
 import { Home, Search } from "lucide-react";
 import { TapMenuLogo } from "@/components/branding/tapmenu-logo";
@@ -48,7 +49,7 @@ export default function NotFound() {
           <p>
             Need help?{" "}
             <a
-              href="https://wa.me/919372194085?text=Hi!%20I%20need%20help%20with%20TapMenu."
+              href={getWhatsAppLink("Hi! I need help with TapMenu.")}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-[#0a1a33] dark:text-blue-400 hover:underline"
