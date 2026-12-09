@@ -28,6 +28,7 @@ import {
 } from "@/lib/pricing";
 import { cn, formatINR } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { formatHalfFullSummary } from "@/lib/portion-pricing";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
@@ -765,6 +766,11 @@ export function MenuViewer({
                                 </span>
                               )}
                             </div>
+                            {formatHalfFullSummary(item.variants, formatINR) && (
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                {formatHalfFullSummary(item.variants, formatINR)}
+                              </p>
+                            )}
 
                             {getItemDescription(item) && (
                               <p className="text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">

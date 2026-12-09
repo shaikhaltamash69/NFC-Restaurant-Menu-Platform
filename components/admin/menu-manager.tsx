@@ -38,6 +38,7 @@ import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { ImageUploadError, uploadRestaurantImage } from "@/lib/image-upload";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { addHalfFullVariantDrafts, hasIncompleteHalfFullVariants } from "@/lib/portion-pricing";
 import { cn, formatINR } from "@/lib/utils";
 import type { Category, DietType, MenuItem, UserRole } from "@/types/database";
 
@@ -279,6 +280,9 @@ export function MenuManager({
     setBusy(true);
     setError(null);
     try {
+      if (hasIncompleteHalfFullVariants(itemVariants)) {
+        throw new Error("Enter both Half and Full prices, or remove the incomplete portion sizes.");
+      }
       await saveItemAction({
         id: editingItem?.id,
         categoryId: itemCatId,
@@ -1051,22 +1055,22 @@ export function MenuManager({
           {/* Variants */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label>Portion Variants (Half / Full, S / M / L)</Label>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() =>
-                  setItemVariants((prev) => [...prev, { label: "", price: "" }])
-                }
-              >
-                <Plus className="h-3.5 w-3.5" /> Add Size
-              </Button>
+              <Label>Portion sizes (optional)</Label>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button type="button" size="sm" variant="outline" onClick={() => setItemVariants((prev) => addHalfFullVariantDrafts(prev, itemPrice))}>
+                  Add Half / Full
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setItemVariants((prev) => [...prev, { label: "", price: "" }])}>
+                  <Plus className="h-3.5 w-3.5" /> Add another size
+                </Button>
+              </div>
             </div>
+            <p className="text-xs text-zinc-500">Add Half / Full only when both portions are available. Customers can choose a size when they open the dish.</p>
             {itemVariants.map((v, i) => (
               <div key={i} className="flex gap-2">
                 <Input
-                  placeholder="Half"
+                  placeholder="Size name"
+                  aria-label={`Portion size name ${i + 1}`}
                   value={v.label}
                   onChange={(e) => {
                     const next = [...itemVariants];
@@ -1076,7 +1080,10 @@ export function MenuManager({
                 />
                 <Input
                   type="number"
-                  placeholder="240"
+                  placeholder="Price"
+                  aria-label={`Portion size price ${i + 1}`}
+                  min="0"
+                  step="0.01"
                   value={v.price}
                   onChange={(e) => {
                     const next = [...itemVariants];
