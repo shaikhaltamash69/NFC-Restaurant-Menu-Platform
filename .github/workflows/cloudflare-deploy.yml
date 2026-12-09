@@ -30,7 +30,7 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
       ANALYTICS_SALT: ${{ secrets.ANALYTICS_SALT }}
-      NEXT_PUBLIC_APP_URL: https://tapmenu.vyapaar.workers.dev
+      NEXT_PUBLIC_APP_URL: https://tapmenu.myvyapaar.workers.dev
 
     steps:
       - uses: actions/checkout@v4

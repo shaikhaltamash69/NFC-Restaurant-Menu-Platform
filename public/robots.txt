@@ -11,4 +11,4 @@ Disallow: /login
 Disallow: /api/
 
 # Sitemap
-Sitemap: https://tapmenu.vercel.app/sitemap.xml
+Sitemap: https://tapmenu.myvyapaar.workers.dev/sitemap.xml

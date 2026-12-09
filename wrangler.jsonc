@@ -32,7 +32,7 @@
     }
   ],
   "vars": {
-    "NEXT_PUBLIC_APP_URL": "https://tapmenu.vyapaar.workers.dev",
+    "NEXT_PUBLIC_APP_URL": "https://tapmenu.myvyapaar.workers.dev",
     "NEXTJS_ENV": "production",
     "REQUIRE_VERIFIED_EMAIL": "false",
     "GEMINI_MODEL": "gemini-3.5-flash",

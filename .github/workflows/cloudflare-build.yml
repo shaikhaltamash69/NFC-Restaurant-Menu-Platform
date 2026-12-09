@@ -35,7 +35,7 @@ jobs:
       - run: npm test
       - run: npm run build:cf
         env:
-          NEXT_PUBLIC_APP_URL: https://tapmenu.vyapaar.workers.dev
+          NEXT_PUBLIC_APP_URL: https://tapmenu.myvyapaar.workers.dev
       - name: Wrangler dry run and size report
         shell: bash
         run: |
