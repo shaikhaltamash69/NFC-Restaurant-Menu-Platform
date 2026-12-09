@@ -30,7 +30,7 @@ jobs:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
       ANALYTICS_SALT: ${{ secrets.ANALYTICS_SALT }}
-      NEXT_PUBLIC_APP_URL: https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev
+      NEXT_PUBLIC_APP_URL: https://tapmenu.vyapaar.workers.dev
 
     steps:
       - uses: actions/checkout@v4
@@ -103,7 +103,7 @@ jobs:
           set -euo pipefail
           tail_file="$(mktemp)"
           tail_error="$(mktemp)"
-          npx wrangler tail nfc-restaurant-menu-platform --format=json >"$tail_file" 2>"$tail_error" &
+          npx wrangler tail tapmenu --format=json >"$tail_file" 2>"$tail_error" &
           tail_pid=$!
           cleanup() { kill "$tail_pid" 2>/dev/null || true; wait "$tail_pid" 2>/dev/null || true; }
           trap cleanup EXIT

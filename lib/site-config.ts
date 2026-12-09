@@ -8,7 +8,7 @@ export const SITE_CONFIG = {
   byline: "by Vyapaar",
   tagline: "Tap · Scan · Menu",
   description: "Your restaurant menu, one tap away. NFC + QR digital menus with no app required.",
-  url: process.env.NEXT_PUBLIC_APP_URL || "https://tapmenu.vercel.app",
+  url: process.env.NEXT_PUBLIC_APP_URL || "https://tapmenu.vyapaar.workers.dev",
   
   // Vyapaar contact
   contact: {
@@ -39,7 +39,7 @@ export const SITE_CONFIG = {
     },
     tapMenu: {
       name: "TapMenu",
-      url: process.env.NEXT_PUBLIC_APP_URL || "https://tapmenu.vercel.app",
+      url: process.env.NEXT_PUBLIC_APP_URL || "https://tapmenu.vyapaar.workers.dev",
       description: "Your Restaurant Menu",
     },
   },
