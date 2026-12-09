@@ -11,7 +11,7 @@ import {
   Phone,
   Search,
   Share2,
-  Sparkles,
+  Star,
   Tag,
   UtensilsCrossed,
   X,
@@ -28,6 +28,7 @@ import {
 } from "@/lib/pricing";
 import { cn, formatINR } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { formatHalfFullSummary } from "@/lib/portion-pricing";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
@@ -81,6 +82,7 @@ export function MenuViewer({
     categories[0]?.id ?? ""
   );
   const [selectedItem, setSelectedItem] = React.useState<MenuItem | null>(null);
+  const selectedItemImageUrl = resolveAssetUrl(selectedItem?.image_url);
   const [shareCopied, setShareCopied] = React.useState(false);
 
   const tabRefs = React.useRef<Record<string, HTMLButtonElement | null>>({});
@@ -512,7 +514,9 @@ export function MenuViewer({
         {/* Today's Special Banner */}
         {activeSpecials.length > 0 && (
           <section className="px-4 pt-4 space-y-2.5">
-            {activeSpecials.map((sp) => (
+            {activeSpecials.map((sp) => {
+              const specialImageUrl = resolveAssetUrl(sp.image_url);
+              return (
               <div
                 key={sp.id}
                 className="relative overflow-hidden rounded-2xl border border-amber-200/80 dark:border-amber-800/60 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 dark:from-amber-950/40 dark:via-orange-950/30 dark:to-amber-950/40 p-4 shadow-xs"
@@ -522,7 +526,7 @@ export function MenuViewer({
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                     style={{ backgroundColor: primaryColor }}
                   >
-                    <Sparkles className="h-5 w-5" />
+                    <Star className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300">
@@ -537,10 +541,10 @@ export function MenuViewer({
                       </p>
                     )}
                   </div>
-                  {sp.image_url && (
+                  {specialImageUrl && (
                     <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl">
                       <Image
-                        src={resolveAssetUrl(sp.image_url)!}
+                        src={specialImageUrl}
                         alt={sp.title}
                         fill
                         sizes="64px"
@@ -550,7 +554,8 @@ export function MenuViewer({
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </section>
         )}
 
@@ -693,6 +698,7 @@ export function MenuViewer({
 
                   <div className="space-y-3">
                     {catItems.map((item) => {
+                      const itemImageUrl = resolveAssetUrl(item.image_url);
                       const priced = computeItemPrice(
                         item.base_price,
                         item.id,
@@ -765,6 +771,11 @@ export function MenuViewer({
                                 </span>
                               )}
                             </div>
+                            {formatHalfFullSummary(item.variants, formatINR) && (
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                                {formatHalfFullSummary(item.variants, formatINR)}
+                              </p>
+                            )}
 
                             {getItemDescription(item) && (
                               <p className="text-sm text-zinc-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
@@ -798,10 +809,10 @@ export function MenuViewer({
                             </div>
                           </div>
 
-                          {item.image_url && (
+                          {itemImageUrl && (
                             <div className="relative h-24 w-24 sm:h-28 sm:w-28 shrink-0 overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800">
                               <Image
-                                src={resolveAssetUrl(item.image_url)!}
+                                src={itemImageUrl}
                                 alt={getItemName(item)}
                                 fill
                                 sizes="112px"
@@ -845,10 +856,10 @@ export function MenuViewer({
       >
         {selectedItem && (
           <div className="space-y-4">
-            {selectedItem.image_url && (
+            {selectedItemImageUrl && (
               <div className="relative h-56 w-full overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-800">
                 <Image
-                  src={resolveAssetUrl(selectedItem.image_url)!}
+                  src={selectedItemImageUrl}
                   alt={getItemName(selectedItem)}
                   fill
                   sizes="(max-width: 640px) 100vw, 560px"

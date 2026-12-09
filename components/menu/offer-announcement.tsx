@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { X, Tag, Clock, Sparkles, TrendingUp } from "lucide-react";
+import { X, Tag, Clock, Target, TrendingUp } from "lucide-react";
 import { cn, formatINR } from "@/lib/utils";
 import { formatOfferBadge } from "@/lib/pricing";
 import type { Offer } from "@/types/database";
@@ -124,13 +124,13 @@ export function OfferAnnouncement({
             <div className="relative">
               <div className="absolute inset-0 rounded-full blur-xl opacity-30 animate-pulse" style={{ backgroundColor: "var(--offer-accent, #f97316)" }} />
               <div className="relative h-12 w-12 rounded-full flex items-center justify-center shadow-lg" style={{ backgroundColor: "var(--offer-accent, #f97316)" }}>
-                <Sparkles className="h-7 w-7 text-white" />
+                <Tag className="h-6 w-6 text-white" />
               </div>
             </div>
           </div>
 
           <h2 className="text-center text-xl sm:text-2xl font-bold mb-2" style={{ color: "var(--menu-text, #18181b)" }}>
-            🎉 Special Offers!
+            Special Offers
           </h2>
           <p className="text-center text-sm mb-5" style={{ color: "var(--menu-text-muted, #52525b)" }}>
             Available now at {restaurantName}
@@ -185,9 +185,9 @@ export function OfferAnnouncement({
             {currentOffer.scope !== "all" && (
               <div className="mt-3 pt-3 border-t border-zinc-100 dark:border-zinc-700">
                 <p className="text-xs" style={{ color: "var(--menu-text-muted, #71717a)" }}>
-                  {currentOffer.scope === "category"
-                    ? "🎯 Applies to specific categories"
-                    : "🎯 Applies to selected items"}
+                  <span className="inline-flex items-center gap-1.5"><Target className="h-3.5 w-3.5" aria-hidden="true" />{currentOffer.scope === "category"
+                    ? "Applies to specific categories"
+                    : "Applies to selected items"}</span>
                 </p>
               </div>
             )}

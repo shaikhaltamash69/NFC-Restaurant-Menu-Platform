@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
+import { CheckCircle2 } from "lucide-react";
 import { submitAccessRequest } from "./actions";
 
 export function RequestAccessForm() {
@@ -10,7 +11,7 @@ export function RequestAccessForm() {
   if (state.ok) {
     return (
       <section className="space-y-5 rounded-2xl border border-emerald-200 bg-white p-7 shadow-xl dark:border-emerald-900 dark:bg-zinc-900">
-        <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" aria-hidden="true">✓</div>
+        <div className="mx-auto grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" aria-hidden="true"><CheckCircle2 className="h-6 w-6" /></div>
         <h1 className="text-center text-2xl font-bold text-zinc-900 dark:text-white">Thanks! We&apos;ll contact you within 24 hours.</h1>
         <p className="text-center text-sm text-zinc-600 dark:text-zinc-300">Your request is with the TapMenu team. It hasn&apos;t created a login account.</p>
         {state.whatsappLink && <a href={state.whatsappLink} target="_blank" rel="noopener noreferrer" className="block rounded-xl bg-green-600 px-5 py-3 text-center font-semibold text-white hover:bg-green-700">Send details on WhatsApp</a>}

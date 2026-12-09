@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { ArrowUpDown, Clock3, MapPin, Moon, Search, Sun, Leaf, MessageCircle, Sparkles, Tag } from "lucide-react";
+import { ArrowUpDown, Clock3, MapPin, Moon, Search, Sun, Leaf, MessageCircle, Star, Tag } from "lucide-react";
 import { ItemSheet } from "../item-sheet";
 import { OfferAnnouncement } from "../offer-announcement";
 import { getRestaurantLinks } from "@/lib/menu-links";
@@ -12,6 +12,7 @@ import { resolveAssetUrl } from "@/lib/asset-url";
 import { filterAndSortEditorialItems, type EditorialSort } from "@/lib/editorial-menu";
 import { parseRestaurantTheme, themeCssVariables } from "@/lib/theme-schema";
 import { contrastRatio } from "@/lib/theme-presets";
+import { formatHalfFullSummary } from "@/lib/portion-pricing";
 import type { MenuItem, PublicMenuData, TapSource } from "@/types/database";
 
 type Lang = "en" | "hi" | "mr";
@@ -39,11 +40,11 @@ function EditorialPromoPanels({ offers, specials, now, brand, text, onSelect }: 
         </article>)}</div>
       </div>}
       {activeSpecials.length > 0 && <div className={`${panel} ${offers.length ? "" : "md:col-span-2"}`}>
-        <div className={heading}><span className="inline-flex items-center gap-2"><Sparkles size={15} style={{ color: brand }} />Today&apos;s special</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{activeSpecials.length} featured</span></div>
+        <div className={heading}><span className="inline-flex items-center gap-2"><Star size={15} style={{ color: brand }} />Today&apos;s special</span><span className="text-[11px] font-medium text-[var(--menu-text-muted)]">{activeSpecials.length} featured</span></div>
         <div className="space-y-2">{activeSpecials.map((special) => {
           const imageUrl = resolveAssetUrl(special.image_url);
           return <button type="button" key={special.id} onClick={() => onSelect(special)} className="flex min-h-[66px] w-full items-center gap-3 rounded-xl border border-[var(--menu-border)] bg-[var(--menu-bg)] px-3 py-2 text-left transition hover:border-[var(--menu-brand)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
-            {imageUrl ? <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-surface)]"><Image src={imageUrl} alt="" fill sizes="48px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Sparkles size={17} aria-hidden="true" /></span>}
+            {imageUrl ? <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-[var(--menu-surface)]"><Image src={imageUrl} alt="" fill sizes="48px" className="object-cover" /></span> : <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg" style={{ color: brand, background: `color-mix(in srgb, ${brand} 12%, transparent)` }}><Star size={17} aria-hidden="true" /></span>}
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold text-[var(--menu-text)]">{special.title.replace(/^today['’]s special\s*:?\s*/i, "")}</span>{special.description && <span className="mt-0.5 block truncate text-xs text-[var(--menu-text-muted)]">{special.description}</span>}</span>
             <span className="shrink-0 rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide" style={{ background: `color-mix(in srgb, ${brand} 12%, transparent)`, color: brand }}>Today</span>
           </button>;
@@ -158,10 +159,11 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
           const name = lang !== "en" && item.name_i18n?.[lang] ? item.name_i18n[lang] : item.name;
           const desc = lang !== "en" && item.description_i18n?.[lang] ? item.description_i18n[lang] : item.description;
           const itemImageUrl = resolveAssetUrl(item.image_url);
+          const portionSummary = formatHalfFullSummary(item.variants, price);
           return <button type="button" key={item.id} onClick={() => setSelected(item)} className="group flex min-h-[82px] w-full items-start gap-3 border-b border-[var(--menu-border)] py-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--menu-brand)]">
             {theme[mode].tokens.density === "comfortable" && itemImageUrl && <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-[var(--menu-radius)] bg-[var(--menu-surface)]"><Image src={itemImageUrl} alt="" fill sizes="56px" className="object-cover" /></span>}
             <span className="min-w-0 flex-1"><span className="block font-semibold leading-snug group-hover:text-[var(--menu-brand)]" style={{ fontFamily: "var(--menu-heading-font)" }}>{name}</span>{desc && <span className="mt-1 block line-clamp-2 text-xs leading-relaxed text-[var(--menu-text-muted)]">{desc}</span>}<span className="mt-2 flex flex-wrap items-center gap-2 text-[10px] font-semibold uppercase tracking-wide"><span className={`h-2.5 w-2.5 rounded-sm ${item.diet === "non_veg" ? "bg-red-600" : item.diet === "egg" ? "bg-amber-500" : "bg-emerald-600"}`} aria-hidden="true" /><span>{item.diet === "non_veg" ? "Non-veg" : item.diet === "vegan" ? "Vegan" : item.diet === "egg" ? "Contains egg" : "Veg"}</span>{!item.is_available && <span className="rounded bg-zinc-500/15 px-2 py-1">Sold out</span>}</span></span>
-            <span className="shrink-0 text-right"><span className="block font-black text-[var(--menu-brand)]">{price(priced.final)}</span>{priced.savings > 0 && <><span className="block text-xs text-[var(--menu-text-muted)] line-through">{price(item.base_price)}</span><span className="mt-1 inline-block rounded bg-[var(--menu-brand)]/10 px-2 py-1 text-[10px] font-bold text-[var(--menu-brand)]">{(() => { const pct = activeOffers.find((offer) => offer.discount_type === "percent" && (offer.scope === "all" || offer.targets?.some((target) => target.item_id === item.id || target.category_id === item.category_id))); return pct ? `${pct.discount_value}% off` : `Save ${price(priced.savings)}`; })()}</span></>}</span>
+            <span className="shrink-0 text-right"><span className="block font-black text-[var(--menu-brand)]">{price(priced.final)}</span>{priced.savings > 0 && <><span className="block text-xs text-[var(--menu-text-muted)] line-through">{price(item.base_price)}</span><span className="mt-1 inline-block rounded bg-[var(--menu-brand)]/10 px-2 py-1 text-[10px] font-bold text-[var(--menu-brand)]">{(() => { const pct = activeOffers.find((offer) => offer.discount_type === "percent" && (offer.scope === "all" || offer.targets?.some((target) => target.item_id === item.id || target.category_id === item.category_id))); return pct ? `${pct.discount_value}% off` : `Save ${price(priced.savings)}`; })()}</span></>}{portionSummary && <span className="mt-1 block text-[10px] leading-tight text-[var(--menu-text-muted)]">{portionSummary}</span>}</span>
           </button>;
         })}</div>
       </section>)}</div>}

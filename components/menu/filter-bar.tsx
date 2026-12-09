@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Search, X, Flame, Tag } from "lucide-react";
+import { Search, X, Flame, Tag, Leaf } from "lucide-react";
 import type { MenuFilters } from "./use-menu-filters";
 
 interface FilterBarProps {
@@ -54,19 +54,19 @@ export function FilterBar({
           active={filters.veg}
           onClick={() => onToggleFilter("veg")}
           label="Veg"
-          icon={<span className="text-sm">🟢</span>}
+          icon={<span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-emerald-600" />}
         />
         <FilterChip
           active={filters.nonVeg}
           onClick={() => onToggleFilter("nonVeg")}
           label="Non-veg"
-          icon={<span className="text-sm">🔴</span>}
+          icon={<span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-red-600" />}
         />
         <FilterChip
           active={filters.vegan}
           onClick={() => onToggleFilter("vegan")}
           label="Vegan"
-          icon={<span className="text-sm">🌱</span>}
+          icon={<Leaf className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
         />
         <FilterChip
           active={filters.spicy}

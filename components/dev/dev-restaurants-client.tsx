@@ -12,7 +12,9 @@ import {
   Palette,
   Plus,
   Search,
-  Sparkles,
+  Cpu,
+  Gauge,
+  FileSearch,
   Store,
   UserCog,
 } from "lucide-react";
@@ -203,11 +205,11 @@ export function DevRestaurantsClient({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" onClick={runAiCheck} disabled={aiCheckRunning}>
-            {aiCheckRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {aiCheckRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cpu className="h-4 w-4" />}
             Run AI check
           </Button>
           <Button type="button" variant="outline" onClick={runAiCandidateMatrix} disabled={aiMatrixRunning}>
-            {aiMatrixRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {aiMatrixRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Gauge className="h-4 w-4" />}
             Run candidate matrix
           </Button>
           <Button type="button" variant="outline" onClick={runStorageCheck} disabled={storageCheckRunning}>
@@ -402,7 +404,7 @@ export function DevRestaurantsClient({
                       <div className="flex items-center justify-end gap-1.5">
                         <Link href={`/dev/restaurants/${r.id}`}>
                           <Button size="sm" variant="default">
-                            <Sparkles className="h-3.5 w-3.5" />
+                            <FileSearch className="h-3.5 w-3.5" />
                             Digitize
                           </Button>
                         </Link>

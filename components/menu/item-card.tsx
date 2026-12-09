@@ -7,6 +7,7 @@ import { DietBadge } from "./diet-badge";
 import { formatINR } from "@/lib/utils";
 import { computeItemPrice } from "@/lib/pricing";
 import { resolveAssetUrl } from "@/lib/asset-url";
+import { formatHalfFullSummary } from "@/lib/portion-pricing";
 import type { MenuItem, Offer } from "@/types/database";
 
 type LangCode = "en" | "hi" | "mr";
@@ -44,6 +45,7 @@ export function ItemCard({
   const hasOffer = savings > 0;
   const isAvailable = item.is_available;
   const imageUrl = resolveAssetUrl(item.image_url);
+  const portionSummary = formatHalfFullSummary(item.variants, formatINR);
 
   const getItemName = () => {
     if (lang !== "en" && item.name_i18n?.[lang]) {
@@ -129,7 +131,8 @@ export function ItemCard({
           )}
 
           {/* Price with offer badge inline */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            <div className="flex items-center gap-2">
             {hasOffer && isAvailable && offerId && (
               <span className="px-1.5 py-0.5 rounded-md bg-brand text-white text-[10px] font-bold">
                 {Math.round((savings / item.base_price) * 100)}% OFF
@@ -151,6 +154,8 @@ export function ItemCard({
                 </span>
               )}
             </div>
+            </div>
+            {portionSummary && <span className="text-[10px] leading-tight text-text-muted">{portionSummary}</span>}
           </div>
         </div>
 
@@ -286,7 +291,8 @@ export function ItemCard({
         </div>
 
         {/* Price */}
-        <div className="flex items-baseline gap-2">
+        <div className="ml-auto flex flex-col items-end gap-1">
+          <div className="flex items-baseline gap-2">
           {hasOffer ? (
             <>
               <span className="text-base sm:text-lg font-bold text-text tabular-nums">
@@ -301,6 +307,8 @@ export function ItemCard({
               {formatINR(item.base_price)}
             </span>
           )}
+          </div>
+          {portionSummary && <span className="text-[10px] leading-tight text-text-muted">{portionSummary}</span>}
         </div>
       </div>
     </article>
