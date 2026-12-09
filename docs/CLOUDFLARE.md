@@ -16,12 +16,12 @@ OpenNext warns that it is not fully compatible with Windows and recommends WSL. 
 - Open the repository in Codespaces. The `.devcontainer` uses Node 22 and runs `npm ci` after creation. Run `npm run build:cf` there.
 - For local Linux builds, use WSL2 and clone/build inside the Linux filesystem, not under `/mnt/c`.
 
-The **Cloudflare build** workflow uses harmless placeholder environment values and does not need secrets. Its latest successful Linux run is commit `2dc5834` (run [#12](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/runs/47813294853)); Wrangler measured **2,315.31 KiB gzip**, and the Node-only `ws` marker was absent from the Worker bundle. The build receives `NEXT_PUBLIC_APP_URL=https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev` at build time. Database access during prerender is wrapped in error handling and degrades to demo/empty menu data when the placeholder DB is unreachable.
+The **Cloudflare build** workflow uses harmless placeholder environment values and does not need secrets. Its latest successful Linux run is commit `2dc5834` (run [#12](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/runs/47813294853)); Wrangler measured **2,315.31 KiB gzip**, and the Node-only `ws` marker was absent from the Worker bundle. The build receives `NEXT_PUBLIC_APP_URL=https://tapmenu.myvyapaar.workers.dev` at build time. Database access during prerender is wrapped in error handling and degrades to demo/empty menu data when the placeholder DB is unreachable.
 
 ## Measured CPU
 
 - Active deployment: median CPU time **19 ms** per invocation; 24-hour average **16 ms** (dashboard measurements supplied by the project owner).
-- Per-route p99 is **TODO**. In Cloudflare, open **Workers & Pages → nfc-restaurant-menu-platform → Metrics → CPU Time**, select the desired time range, then inspect the **p99** percentile and break down/filter by route. Record p99 for `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, and `/api/extract-menu`; sample cold and warm public-menu requests separately where possible.
+- Per-route p99 is **TODO**. In Cloudflare, open **Workers & Pages → tapmenu → Metrics → CPU Time**, select the desired time range, then inspect the **p99** percentile and break down/filter by route. Record p99 for `/r/<slug>`, `/admin`, `/admin/menu`, `/dev`, and `/api/extract-menu`; sample cold and warm public-menu requests separately where possible.
 - The Free-plan acceptance threshold remains p99 under 10 ms for public menu and admin routes. The current median and 24-hour average do not establish that threshold; do not mark GO until p99 is recorded.
 
 ## AI provider checks and extraction limits
@@ -57,6 +57,21 @@ The deploy workflow builds on Ubuntu with Node 22, ensures the adapter's D1 `rev
 After deployment, automated checks cover `/api/health` (200), `/r/bombay-spice-house` (200), `/login` (200), logged-out redirects on `/admin` and `/dev`, and `/api/track` (204). The workflow also samples requests through `wrangler tail` and reports CPU percentiles when the token returns CPU-bearing events; if it does not, use Workers Observability for per-route CPU. Login, invite signup, profile provisioning/pending behavior, admin access and edit-to-menu cache invalidation, image upload, menu extraction, theme toggle, and category scrolling require a browser and real user interaction. Neon Auth must trust the workers.dev origin.
 
 ## Completed and remaining verification
+
+## workers.dev subdomain change checklist
+
+The target address is `https://tapmenu.myvyapaar.workers.dev`; the Worker name remains `tapmenu`. The previous account subdomain is being retired. Keep its Neon Auth origin and Worker available until the new address is verified.
+
+1. Add `https://tapmenu.myvyapaar.workers.dev` to Neon Auth → Configuration → Domains; leave existing origins in place.
+2. In Cloudflare, change the account's workers.dev subdomain to `myvyapaar`. This is an account-level change and makes the previous account-subdomain URLs stop working.
+3. Merge the reviewed feature PR using a merge commit whose commit message contains `[deploy]`. The master push workflow then builds and deploys Worker `tapmenu`; do not add `[deploy]` to any earlier commit.
+4. Wait for the GitHub Actions run to pass. Check `/api/health`, `/r/<slug>`, login, invite signup, admin price edit/cache refresh, and logo upload at `https://tapmenu.myvyapaar.workers.dev`.
+5. Once those checks pass, delete only the obsolete Worker script. Do not delete or recreate the KV namespace or D1 database; the new Worker uses the existing bindings.
+6. Remove obsolete Neon Auth origins for the previous account subdomain and any interim test origins. Keep the new `myvyapaar` origin.
+7. Update UptimeRobot to monitor the new `/api/health` URL.
+8. Regenerate QR codes and program NFC tags with `https://tapmenu.myvyapaar.workers.dev/r/<slug>?src=nfc`.
+
+This is a manual cutover checklist. The account subdomain change and merging/deployment have not been performed by this code change.
 
 - The database driver is `@neondatabase/serverless`: Worker single queries use Neon's parameterized HTTP driver; interactive transactions and `connect()` use WebSocket clients. `BEGIN`/`COMMIT`/`ROLLBACK` stay on the same client. The app uses `aws4fetch` for Neon S3-compatible uploads, deletes, presigned URLs, and downloads in `restaurant-assets` and `menu-uploads`. The AWS SDK trio and `pdf-parse` are removed. PDFs are sent to Gemini as inline data.
 - Node 22 typecheck, all 76 tests, OpenNext build, and Wrangler dry run passed in Linux CI for `2dc5834`; compressed Worker upload was 2,315.31 KiB. The Windows OpenNext build still encounters the documented `EPERM` symlink restriction and is not being worked around on this host.

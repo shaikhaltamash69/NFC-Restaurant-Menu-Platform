@@ -1,5 +1,9 @@
 # Cloudflare preview handoff
 
+## workers.dev subdomain cutover (pending)
+
+The new public URL is `https://tapmenu.myvyapaar.workers.dev`; the Worker name stays `tapmenu`. Before changing the Cloudflare account subdomain, add the new URL to Neon Auth → Configuration → Domains and leave the previous origins in place. Then change the account subdomain to `myvyapaar`, merge the reviewed PR using a merge commit containing `[deploy]`, and wait for the master Actions workflow to deploy. Verify `/api/health`, `/r/<slug>`, login, invite signup, admin edit-to-public-menu refresh, and logo upload. After those pass, delete only the old Worker (preserve the existing KV namespace and D1 database), remove obsolete Neon origins, update UptimeRobot, and regenerate QR/NFC links as `https://tapmenu.myvyapaar.workers.dev/r/<slug>?src=nfc`. This change only prepares code and documentation; no Cloudflare account setting was changed and no deployment was run.
+
 ## Menu extraction observability update (2026-12-08)
 
 - Extraction results now return the successful provider, its successful attempt number, and a sanitized per-attempt outcome list. The UI shows the provider after success and attempt summaries for failed uploads. Provider diagnostics contain model IDs and controlled codes only (`http_503`, `timeout`, `schema_invalid`, etc.); response bodies and credentials are not logged or shown.
@@ -23,9 +27,9 @@
 
 ## Current state
 
-- Working branch: `chore/cloudflare-workers`. Do not merge to `master` until the preview checks below pass.
+- The original Cloudflare port branch was `chore/cloudflare-workers`; the current follow-up work is on `feat/half-full-pricing-profile-fixes`. Do not merge until the target URL and required preview checks have been reviewed.
 - Latest successful preview deploy trigger at handoff start: `1a8f06c` (`chore: retry workers.dev preview deploy [deploy]`).
-- Preview: <https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev>. No custom domain is configured.
+- Target preview: <https://tapmenu.myvyapaar.workers.dev>. The account-level workers.dev subdomain change is pending.
 - Deploy trigger: push to `chore/cloudflare-workers` with `[deploy]` anywhere in the commit message. The deploy job also checks the exact branch and push event; pull requests cannot deploy. Deploys are serialized.
 - Wrangler dry-run size: **2,315.30 KiB gzip** (about 2.26 MiB). Node-only `ws` is absent from the Worker bundle.
 - Latest successful run: Cloudflare build **#18**, triggered by commit `1a8f06c`. Find it in the [Cloudflare build workflow](https://github.com/shaikhaltamash69/NFC-Restaurant-Menu-Platform/actions/workflows/cloudflare-build.yml).
@@ -66,13 +70,13 @@ Login on the preview was reported to fail with **`Invalid origin`** despite corr
 On the home PC, open the Neon Console, select the production branch that backs this app, then go to **Auth → Configuration → Domains** and add exactly:
 
 ```text
-https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev
+https://tapmenu.myvyapaar.workers.dev
 ```
 
 Use the scheme, with no trailing slash. Do not add a wildcard. Then retry sign-in. Alternatively, with Neon CLI linked to the correct project and branch:
 
 ```bash
-neon neon-auth domain add https://nfc-restaurant-menu-platform.altamashkhalid123456789.workers.dev
+neon neon-auth domain add https://tapmenu.myvyapaar.workers.dev
 neon neon-auth domain list
 ```
 

@@ -205,28 +205,14 @@ db.query('SELECT name, base_price, diet FROM public.items LIMIT 10').then(r => c
 
 ## 📦 Deployment Checklist
 
-### Vercel Deployment
-1. **Add Environment Variables:**
-   - Copy all variables from `.env.local` to Vercel project settings
-   - Ensure `NEON_AUTH_COOKIE_SECRET` is set
-
-2. **Add Trusted Domain:**
-   ```bash
-   neon neon-auth domain add https://your-domain.vercel.app
+### Cloudflare workers.dev deployment
+1. Add `https://tapmenu.myvyapaar.workers.dev` to Neon Auth trusted domains.
+2. Merge the reviewed feature branch using a merge commit containing `[deploy]` to trigger the Cloudflare build and deploy workflow.
+3. Test the public menu and sign-in flow at `https://tapmenu.myvyapaar.workers.dev`.
+4. Create the first developer account manually when required:
+   ```sql
+   UPDATE public.profiles SET role = 'developer' WHERE email = 'your@email.com';
    ```
-
-3. **Deploy:**
-   ```bash
-   vercel --prod
-   ```
-
-4. **Post-Deploy:**
-   - Test public menu
-   - Test sign-up/sign-in flow
-   - Create first developer account manually:
-     ```sql
-     UPDATE public.profiles SET role = 'developer' WHERE email = 'your@email.com';
-     ```
 
 ---
 
