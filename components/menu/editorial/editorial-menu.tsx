@@ -10,6 +10,7 @@ import { formatOfferBadge, isOfferActiveAt, isSpecialActiveAt, computeItemPrice 
 import { formatINR, toDisplayCase } from "@/lib/utils";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import { MenuFooterCredit } from "@/components/menu/menu-footer-credit";
+import { RestaurantContactGrid } from "@/components/menu/restaurant-contact-grid";
 import { filterAndSortEditorialItems, type EditorialSort } from "@/lib/editorial-menu";
 import { parseRestaurantTheme, themeCssVariables } from "@/lib/theme-schema";
 import { contrastRatio } from "@/lib/theme-presets";
@@ -169,7 +170,7 @@ export function EditorialMenu({ data, isPreview = false, isEmbedded = false }: {
         })}</div>
       </section>)}</div>}
     </main>
-    <footer className="mt-12 border-t border-[var(--menu-border)] bg-[var(--menu-surface)]"><div className="mx-auto max-w-6xl space-y-3 px-4 py-8 text-sm text-[var(--menu-text-muted)] sm:px-6"><h2 className="font-bold text-[var(--menu-text)]">Find us</h2>{restaurant.address && <p>{restaurant.address}{restaurant.city ? `, ${restaurant.city}` : ""}</p>}<div className="flex flex-wrap gap-2">{links.map((link) => <a key={link.label} href={link.href} target={link.external ? "_blank" : undefined} rel={link.external ? "noopener noreferrer" : undefined} aria-label={`${link.label} ${restaurant.name}`} className="inline-flex min-h-11 items-center rounded-full border border-[var(--menu-border)] px-4">{link.label}</a>)}</div>{hours.length > 0 && <div><h3 className="font-semibold text-[var(--menu-text)]">Opening hours</h3>{hours.map((hour, i) => <p key={`${i}-${hour}`}>{hour}</p>)}</div>}<MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} /></div></footer>
+    <footer className="mt-12 border-t border-[var(--menu-border)] bg-[var(--menu-surface)]"><div className="mx-auto max-w-6xl space-y-3 px-4 py-8 text-sm text-[var(--menu-text-muted)] sm:px-6"><h2 className="font-bold text-[var(--menu-text)]">Find us</h2>{restaurant.address && <p>{restaurant.address}{restaurant.city ? `, ${restaurant.city}` : ""}</p>}<RestaurantContactGrid links={links} restaurantName={restaurant.name} editorial />{hours.length > 0 && <div><h3 className="font-semibold text-[var(--menu-text)]">Opening hours</h3>{hours.map((hour, i) => <p key={`${i}-${hour}`}>{hour}</p>)}</div>}<MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} /></div></footer>
     {wa && theme.features.whatsappButton && !isEmbedded && <a href={wa.href} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${restaurant.name}`} className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-30 inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-600 text-white shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"><MessageCircle /></a>}
     <ItemSheet item={selected} offers={activeOffers} lang={lang} onClose={() => setSelected(null)} />
   </div>;

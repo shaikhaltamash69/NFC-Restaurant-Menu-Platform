@@ -19,6 +19,7 @@ import { toDisplayCase } from "@/lib/utils";
 import { getRestaurantLinks } from "@/lib/menu-links";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import { MenuFooterCredit } from "@/components/menu/menu-footer-credit";
+import { RestaurantContactGrid } from "@/components/menu/restaurant-contact-grid";
 import { getLegacyThemeControls } from "@/lib/theme-schema";
 import type {
   Category,
@@ -577,22 +578,7 @@ export function MenuViewerRedesign({
           <div className="space-y-3">
             <h2 className="font-semibold text-text">Find us</h2>
             {restaurant.address && <p>{restaurant.address}{restaurant.city ? `, ${restaurant.city}` : ""}</p>}
-            <div className="flex flex-wrap gap-2">
-              {contactLinks.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  aria-label={`${link.label} ${restaurant.name}`}
-                  target={link.external ? "_blank" : undefined}
-                  rel={link.external ? "noopener noreferrer" : undefined}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 hover:bg-surface-2"
-                >
-                  <BrandIcon name={link.label as BrandIconName} />
-                  <span className="sm:hidden">{compactLinkLabel(link.label)}</span>
-                  <span className="hidden sm:inline">{link.label}</span>
-                </a>
-              ))}
-            </div>
+            <RestaurantContactGrid links={contactLinks} restaurantName={restaurant.name} />
             {openingHours.length > 0 && <div><h3 className="font-medium text-text">Opening hours</h3><ul>{openingHours.map((hours, i) => <li key={`${i}-${hours}`}>{hours}</li>)}</ul></div>}
           </div>
           <MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} />
