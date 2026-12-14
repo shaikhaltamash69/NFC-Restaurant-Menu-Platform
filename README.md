@@ -2,7 +2,8 @@
 
 TapMenu helps restaurants publish and manage mobile-friendly digital menus. Guests open a restaurant menu by tapping an NFC stand or scanning its QR code; restaurant teams update menu items, availability, and offers from a protected dashboard.
 
-**Live app:** [tapmenu.myvyapaar.workers.dev](https://tapmenu.myvyapaar.workers.dev/)`r`n**Maintainer:** [Altamash Shaikh](https://github.com/shaikhaltamash69) · [1032230395@tcetmumbai.in](mailto:1032230395@tcetmumbai.in)
+**Live app:** [tapmenu.myvyapaar.workers.dev](https://tapmenu.myvyapaar.workers.dev/)
+**Maintainer:** [Altamash Shaikh](https://github.com/shaikhaltamash69) · [1032230395@tcetmumbai.in](mailto:1032230395@tcetmumbai.in)
 
 ## What it does
 
