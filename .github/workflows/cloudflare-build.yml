@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - chore/cloudflare-workers
-      - master
+      - main
   workflow_dispatch:
 
 jobs:
@@ -68,10 +68,10 @@ jobs:
     uses: ./.github/workflows/cloudflare-deploy.yml
     secrets: inherit
 
-  deploy-master:
+  deploy-main:
     if: >-
       github.event_name == 'push' &&
-      github.ref == 'refs/heads/master' &&
+      github.ref == 'refs/heads/main' &&
       contains(github.event.head_commit.message, '[deploy]')
     needs: build
     concurrency:
