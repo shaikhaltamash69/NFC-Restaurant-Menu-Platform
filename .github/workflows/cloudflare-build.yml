@@ -3,8 +3,7 @@ name: Cloudflare build
 on:
   push:
     branches:
-      - chore/cloudflare-workers
-      - main
+      - master
   workflow_dispatch:
 
 jobs:
@@ -56,22 +55,10 @@ jobs:
             find .open-next -type f -printf '%s\t%p\n' | sort -nr | sed -n '1,15p' | awk -F '\t' '{ printf "- %s bytes: `%s`\n", $1, $2 }'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  deploy-preview:
+  deploy-master:
     if: >-
       github.event_name == 'push' &&
-      github.ref == 'refs/heads/chore/cloudflare-workers' &&
-      contains(github.event.head_commit.message, '[deploy]')
-    needs: build
-    concurrency:
-      group: cloudflare-deploy
-      cancel-in-progress: false
-    uses: ./.github/workflows/cloudflare-deploy.yml
-    secrets: inherit
-
-  deploy-main:
-    if: >-
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/master' &&
       contains(github.event.head_commit.message, '[deploy]')
     needs: build
     concurrency:

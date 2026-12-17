@@ -9,8 +9,8 @@ export function MenuFooterCredit({ restaurantName, isEmbedded, isPreview }: { re
     <div className="mx-auto grid max-w-3xl grid-cols-1 items-center gap-5 rounded-2xl border border-[var(--menu-border)] bg-[var(--menu-bg)]/70 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_auto] lg:gap-8">
       <Link href="/?src=menu-footer" aria-label="Powered by Vyapaar" className="inline-flex min-h-10 items-center justify-center gap-2 justify-self-center rounded-full px-2 transition hover:opacity-75 lg:justify-self-start">
         <span className="shrink-0 text-xs">Powered by</span>
-        <Image src="/vyapaar-logo-light.png" alt="Vyapaar" width={160} height={40} className="h-7 w-28 object-contain dark:hidden" />
-        <Image src="/vyapaar-logo-dark.png" alt="Vyapaar" width={160} height={40} className="hidden h-7 w-28 object-contain dark:block" />
+        <Image src="/vyapaar-logo-light.png" alt="Vyapaar" width={160} height={40} className="vyapaar-logo-light h-7 w-28 object-contain" />
+        <Image src="/vyapaar-logo-dark.png" alt="Vyapaar" width={160} height={40} className="vyapaar-logo-dark h-7 w-28 object-contain" />
       </Link>
       <div className="flex min-w-0 flex-col items-center gap-3 border-t border-[var(--menu-border)] pt-4 sm:flex-row sm:flex-wrap sm:justify-center lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
         <span className="shrink-0 text-xs font-medium">Need a menu like this?</span>

@@ -61,6 +61,22 @@
   font-family: var(--font-sans);
 }
 
+.vyapaar-logo-light {
+  display: block;
+}
+
+.vyapaar-logo-dark {
+  display: none;
+}
+
+[data-theme="dark"] .vyapaar-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .vyapaar-logo-dark {
+  display: block;
+}
+
 /* Keep the owner and developer workspaces on the same Vyapaar palette. */
 .platform-console {
   --primary: var(--platform-brand);
