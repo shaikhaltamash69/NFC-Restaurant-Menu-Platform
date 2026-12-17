@@ -69,11 +69,27 @@
   display: none;
 }
 
-[data-theme="dark"] .vyapaar-logo-light {
+.menu-footer-credit[data-menu-theme="light"] .vyapaar-logo-light {
+  display: block;
+}
+
+.menu-footer-credit[data-menu-theme="light"] .vyapaar-logo-dark {
   display: none;
 }
 
-[data-theme="dark"] .vyapaar-logo-dark {
+.menu-footer-credit[data-menu-theme="dark"] .vyapaar-logo-light {
+  display: none;
+}
+
+.menu-footer-credit[data-menu-theme="dark"] .vyapaar-logo-dark {
+  display: block;
+}
+
+[data-theme="dark"] .menu-footer-credit[data-menu-theme="auto"] .vyapaar-logo-light {
+  display: none;
+}
+
+[data-theme="dark"] .menu-footer-credit[data-menu-theme="auto"] .vyapaar-logo-dark {
   display: block;
 }
 

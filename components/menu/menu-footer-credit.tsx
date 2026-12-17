@@ -2,10 +2,10 @@ import Link from "next/link";
 import Image from "next/image";
 import { QuoteButton } from "@/components/homepage/quote-button";
 
-export function MenuFooterCredit({ restaurantName, isEmbedded, isPreview }: { restaurantName: string; isEmbedded: boolean; isPreview: boolean }) {
+export function MenuFooterCredit({ restaurantName, isEmbedded, isPreview, themeMode }: { restaurantName: string; isEmbedded: boolean; isPreview: boolean; themeMode?: "light" | "dark" }) {
   if (isEmbedded || isPreview) return null;
   const message = `Hi! I saw TapMenu at ${restaurantName} and want a digital menu for my restaurant.`;
-  return <div className="mt-6 border-t border-[var(--menu-border)] pt-5 text-[var(--menu-text-muted)]">
+  return <div data-menu-theme={themeMode ?? "auto"} className="menu-footer-credit mt-6 border-t border-[var(--menu-border)] pt-5 text-[var(--menu-text-muted)]">
     <div className="mx-auto grid max-w-3xl grid-cols-1 items-center gap-5 rounded-2xl border border-[var(--menu-border)] bg-[var(--menu-bg)]/70 px-4 py-5 sm:px-6 lg:grid-cols-[1fr_auto] lg:gap-8">
       <Link href="/?src=menu-footer" aria-label="Powered by Vyapaar" className="inline-flex min-h-10 items-center justify-center gap-2 justify-self-center rounded-full px-2 transition hover:opacity-75 lg:justify-self-start">
         <span className="shrink-0 text-xs">Powered by</span>
