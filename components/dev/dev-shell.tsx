@@ -21,8 +21,8 @@ export function DevShell({
   const pathname = usePathname();
 
   return (
-    <div className="min-h-dvh flex flex-col bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-100">
-      <header className="sticky top-0 z-30 border-b border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md">
+    <div className="platform-page platform-console min-h-dvh flex flex-col">
+      <header className="sticky top-0 z-30 border-b platform-border platform-surface">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 h-15 flex items-center justify-between gap-4">
           <div className="flex items-center gap-6">
             <Link href="/dev" className="flex items-center gap-2.5">
@@ -37,8 +37,8 @@ export function DevShell({
                 className={cn(
                   "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium",
                   pathname === "/dev"
-                    ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
-                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/60"
+                    ? "platform-nav-active"
+                    : "platform-nav-link"
                 )}
               >
                 <LayoutGrid className="h-4 w-4" />
@@ -49,8 +49,8 @@ export function DevShell({
                 className={cn(
                   "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium",
                   pathname.startsWith("/dev/access")
-                    ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100"
-                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100/60"
+                    ? "platform-nav-active"
+                    : "platform-nav-link"
                 )}
               >
                 <UserRoundCog className="h-4 w-4" />

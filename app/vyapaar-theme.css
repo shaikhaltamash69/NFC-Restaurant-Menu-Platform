@@ -61,6 +61,58 @@
   font-family: var(--font-sans);
 }
 
+/* Keep the owner and developer workspaces on the same Vyapaar palette. */
+.platform-console {
+  --primary: var(--platform-brand);
+  --primary-foreground: #ffffff;
+  --border: var(--platform-border);
+  --background: var(--platform-background);
+  --surface: var(--platform-surface);
+  --foreground: var(--platform-text);
+}
+
+.platform-nav-active {
+  color: var(--platform-brand);
+  background: color-mix(in srgb, var(--platform-brand) 12%, transparent);
+}
+
+.platform-nav-link {
+  color: var(--platform-text-muted);
+}
+
+.platform-nav-link:hover {
+  background: var(--platform-surface-2);
+  color: var(--platform-text);
+}
+
+.platform-console .bg-zinc-50,
+.platform-console .bg-zinc-100,
+.platform-console .bg-white {
+  background-color: var(--platform-surface) !important;
+}
+
+.platform-console .text-zinc-900,
+.platform-console .text-zinc-800 {
+  color: var(--platform-text) !important;
+}
+
+.platform-console .border-zinc-100,
+.platform-console .border-zinc-200,
+.platform-console .border-zinc-300 {
+  border-color: var(--platform-border) !important;
+}
+
+[data-theme="dark"] .platform-console .dark\:bg-zinc-900,
+[data-theme="dark"] .platform-console .dark\:bg-zinc-950,
+[data-theme="dark"] .platform-console .dark\:bg-zinc-800 {
+  background-color: var(--platform-surface) !important;
+}
+
+[data-theme="dark"] .platform-console .dark\:border-zinc-800,
+[data-theme="dark"] .platform-console .dark\:border-zinc-700 {
+  border-color: var(--platform-border) !important;
+}
+
 .platform-surface {
   background: var(--platform-surface);
 }
