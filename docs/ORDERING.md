@@ -12,7 +12,7 @@ This phase adds server-side ordering and payment primitives. Ordering is off by 
 - Order creation, public order status/cancellation, checkout verification, and a Razorpay webhook endpoint.
 - A restaurant-specific policy page at `/r/<slug>/policy`, linked from the menu footer.
 
-The kitchen UI, owner settings form, refund/acceptance timeout worker, and a Cashfree adapter are separate follow-up work. Configure payment credentials through a protected owner settings flow before enabling ordering; do not insert live credentials into application code or source control.
+The kitchen UI, owner settings form, and a Cashfree adapter are separate follow-up work. The backend sweep endpoint is implemented, but it still needs a staging-only scheduled caller. Configure payment credentials through the protected owner settings API before enabling ordering; do not insert live credentials into application code or source control.
 
 ## Configuration
 
@@ -27,6 +27,12 @@ Set it independently in local development and the staging Worker secret store. K
 `ORDER_SWEEP_SECRET` protects `POST /api/orders/sweep`. Use a separate random secret of at least 32 characters in the staging Worker and call the endpoint from a staging-only scheduled job once per minute. The sweep expires abandoned payment attempts and queues refunds for rejected, cancelled, or unaccepted orders. It checks refunds that remain pending; a definitive provider failure needs an owner/operator to review and retry safely in the gateway dashboard.
 
 The application also needs `DATABASE_URL`. Razorpay credentials are stored encrypted per restaurant. During this phase the adapter rejects live key IDs and will not send live-mode requests.
+
+### Razorpay owner setup
+
+Use three distinct Test Mode values: **Key ID**, **API Key Secret**, and **Webhook Secret**. The Key ID and API Key Secret are generated under API Keys; the Webhook Secret is set separately when configuring the webhook endpoint. Never enter the API Key Secret as the Webhook Secret. The owner must enable **automatic payment capture** in the Razorpay account: this integration marks an order paid only after Razorpay reports the payment as captured, so an account left on manual capture can leave authorized payments unfulfilled.
+
+Configure the Test Mode webhook to point to the staging endpoint `https://<staging-host>/api/webhooks/razorpay/<restaurant-id>` and subscribe to `payment.authorized`, `payment.captured`, `payment.failed`, `refund.processed`, and `refund.failed`. The handler re-fetches payment status for authorization/capture events; it does not trust the event snapshot alone.
 
 ## API
 
@@ -45,7 +51,7 @@ No convenience surcharge is added. An optional restaurant packaging charge is st
 
 Default restaurant settings are: ordering disabled; five-minute acceptance window; ten-minute preparation and slot interval; capacity six orders per slot; and ordering not paused. The acceptance worker must refund an order automatically when the restaurant rejects it or the acceptance deadline expires. Customers may cancel before acceptance; after acceptance, the default policy does not refund. The page states that refunds normally take 5–7 working days to return to the original payment account. Owners must be able to edit these operational values and policy text in the owner settings UI before the ordering launch.
 
-Daily order numbers reset by Asia/Kolkata calendar day and use an atomic counter row. Slot capacity includes payment-pending orders to reduce overbooking; a later timeout worker must expire abandoned payment attempts.
+Daily order numbers reset by Asia/Kolkata calendar day and use an atomic counter row. Slot capacity includes payment-pending orders to reduce overbooking. Order creation currently has IP-based rate limits; it does not yet limit each phone number to two unpaid orders.
 
 ## Payment provider contract
 

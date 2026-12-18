@@ -19,7 +19,7 @@ export async function POST(request: NextRequest) {
   const input = await readJsonRequestBody(request, 2_000);
   if (input === null) return NextResponse.json({ error: "Invalid payment settings." }, { status: 400 });
   const parsed = schema.safeParse(input);
-  if (!parsed.success) return NextResponse.json({ error: "Use Razorpay Test Mode credentials." }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ error: "Enter the Razorpay Test Mode Key ID, API Key Secret, and separate Webhook Secret." }, { status: 400 });
   let restaurantId: string | null;
   try { restaurantId = await orderingOwnerRestaurant(request, parsed.data.restaurantId, true); }
   catch (error) {

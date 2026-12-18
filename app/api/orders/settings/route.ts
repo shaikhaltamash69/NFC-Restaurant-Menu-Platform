@@ -35,7 +35,11 @@ export async function GET(request: NextRequest) {
        FROM public.restaurants r WHERE r.id=$1`, [allowedRestaurant],
     );
     if (!result.rows[0]) return NextResponse.json({ error: "Restaurant not found." }, { status: 404 });
-    return NextResponse.json(result.rows[0], { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({
+      ...result.rows[0],
+      paymentSetupHelp: "Use Razorpay Test Mode values: the Key ID and API Key Secret from API Keys, plus a separate Webhook Secret configured on the webhook. Do not use the API Key Secret as the Webhook Secret. Enable automatic payment capture in the Razorpay account.",
+      webhookEvents: ["payment.authorized", "payment.captured", "payment.failed", "refund.processed", "refund.failed"],
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[orders] settings_read_failed", safeErrorCode(error));
     return NextResponse.json({ error: "Ordering settings could not be loaded." }, { status: 503 });

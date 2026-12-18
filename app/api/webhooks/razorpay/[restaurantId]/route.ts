@@ -7,6 +7,7 @@ import { createRazorpayProvider } from "@/lib/payments/razorpay";
 import { safeErrorCode } from "@/lib/safe-error";
 import { processOrderRefund } from "@/lib/orders/refunds";
 import { readRawRequestBody } from "@/lib/safe-json";
+import { consumeOrderRateLimit } from "@/lib/orders/rate-limit";
 
 export const runtime = "nodejs";
 const eventSchema = z.object({
@@ -20,13 +21,23 @@ const eventSchema = z.object({
 export async function POST(request: NextRequest, { params }: { params: Promise<{ restaurantId: string }> }) {
   const { restaurantId } = await params;
   if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(restaurantId)) return NextResponse.json({ error: "Invalid webhook target." }, { status: 404 });
+  const signature = request.headers.get("x-razorpay-signature") ?? "";
+  if (!/^[a-f0-9]{64}$/i.test(signature)) return NextResponse.json({ error: "Invalid signature." }, { status: 400 });
   const rawBody = await readRawRequestBody(request, 1_000_000);
   if (!rawBody) return NextResponse.json({ error: "Payload too large." }, { status: 413 });
-  const signature = request.headers.get("x-razorpay-signature") ?? "";
   const eventId = request.headers.get("x-razorpay-event-id")?.slice(0, 100) || undefined;
+  const ip = request.headers.get("cf-connecting-ip")
+    ?? request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
+    ?? "unknown";
 
   try {
-    const credentialsResult = await getDb().query(
+    const db = getDb();
+    const [ipAllowed, restaurantAllowed] = await Promise.all([
+      consumeOrderRateLimit(db, `razorpay-webhook-ip:${ip}`, 120),
+      consumeOrderRateLimit(db, `razorpay-webhook-restaurant:${restaurantId}`, 600),
+    ]);
+    if (!ipAllowed || !restaurantAllowed) return NextResponse.json({ error: "Webhook rate limit exceeded." }, { status: 429 });
+    const credentialsResult = await db.query(
       `SELECT key_id_enc, key_secret_enc, webhook_secret_enc FROM public.restaurant_payment_credentials
        WHERE restaurant_id=$1 AND provider='razorpay'`, [restaurantId],
     );
@@ -44,7 +55,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!parsed.success) return NextResponse.json({ error: "Invalid payload." }, { status: 400 });
     const refund = parsed.data.payload.refund?.entity;
     if (["refund.processed", "refund.failed"].includes(parsed.data.event) && refund) {
-      const client = await getDb().connect();
+      const client = await db.connect();
       try {
         await client.query("BEGIN");
         const result = await client.query(
@@ -53,7 +64,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
            WHERE p.provider_payment_id=$1 AND o.restaurant_id=$2 FOR UPDATE OF p,o`, [refund.payment_id, restaurantId],
         );
         const refundRow = result.rows[0];
-        if (!refundRow) { await client.query("ROLLBACK"); return NextResponse.json({ error: "Refund not found." }, { status: 500 }); }
+        if (!refundRow) {
+          await client.query("ROLLBACK");
+          console.warn("[orders] refund_payment_not_found", { code: "REFUND_PAYMENT_NOT_FOUND" });
+          return NextResponse.json({ received: true });
+        }
         if (eventId && (refundRow.raw_event_ids as string[]).includes(eventId)) {
           await client.query("COMMIT");
           return NextResponse.json({ received: true, duplicate: true });
@@ -97,7 +112,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ received: true });
     }
 
-    const db = getDb();
     const paymentRowResult = await db.query(
       `SELECT p.order_id, p.amount_paise, p.raw_event_ids, r.ordering_accept_minutes
        FROM public.payments p JOIN public.orders o ON o.id=p.order_id
