@@ -4,16 +4,20 @@ import { getDb } from "@/lib/db";
 import { safeErrorCode } from "@/lib/safe-error";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { consumeOrderRateLimit } from "@/lib/orders/rate-limit";
-import { toPaise } from "@/lib/money";
 import { priceOrder, type OrderLineInput } from "@/lib/orders/pricing";
 import { decryptSecret } from "@/lib/orders/crypto";
 import { generatePickupSlots } from "@/lib/orders/slots";
 import { createRazorpayProvider } from "@/lib/payments/razorpay";
 import { readJsonRequestBody } from "@/lib/safe-json";
 import { normalizeTel } from "@/lib/phone";
-import type { MenuItem, Offer } from "@/types/database";
+import type { ItemAddon, ItemVariant, MenuItem, Offer } from "@/types/database";
 
 export const runtime = "nodejs";
+
+type PickupCountRow = { pickup_at: Date | string; count: number | string };
+type RawMenuItem = Record<string, unknown> & Omit<MenuItem, "base_price"> & { base_price: number | string };
+type RawVariant = Record<string, unknown> & Omit<ItemVariant, "price"> & { price: number | string };
+type RawAddon = Record<string, unknown> & Omit<ItemAddon, "price"> & { price: number | string };
 
 const schema = z.object({
   slug: z.string().min(1).max(100).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -70,7 +74,7 @@ export async function GET(request: NextRequest) {
          AND (status <> 'pending_payment' OR pending_expires_at > now())
        GROUP BY pickup_at`, [restaurant.id, now],
     );
-    const counts = new Map<string, number>(orderCounts.rows.map((row: any) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
+    const counts = new Map<string, number>((orderCounts.rows as unknown as PickupCountRow[]).map((row) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
     const slots = generatePickupSlots({
       openTime: String(restaurant.ordering_open_time), closeTime: String(restaurant.ordering_close_time),
       prepMinutes: Number(restaurant.ordering_prep_minutes), slotMinutes: Number(restaurant.ordering_slot_minutes),
@@ -145,11 +149,14 @@ export async function POST(request: NextRequest) {
        FROM public.item_addons a JOIN public.items i ON i.id = a.item_id
        WHERE i.restaurant_id = $1 AND i.id = ANY($2::uuid[])`, [restaurant.id, itemIds],
     );
-    const menuItems = itemResult.rows.map((item: any) => ({
+    const itemRows = itemResult.rows as unknown as RawMenuItem[];
+    const variantRows = variantResult.rows as unknown as RawVariant[];
+    const addonRows = addonResult.rows as unknown as RawAddon[];
+    const menuItems = itemRows.map((item) => ({
       ...item,
       base_price: Number(item.base_price),
-      variants: variantResult.rows.filter((variant: any) => variant.item_id === item.id).map((variant: any) => ({ ...variant, price: Number(variant.price) })),
-      addons: addonResult.rows.filter((addon: any) => addon.item_id === item.id).map((addon: any) => ({ ...addon, price: Number(addon.price) })),
+      variants: variantRows.filter((variant) => variant.item_id === item.id).map((variant) => ({ ...variant, price: Number(variant.price) })),
+      addons: addonRows.filter((addon) => addon.item_id === item.id).map((addon) => ({ ...addon, price: Number(addon.price) })),
     })) as MenuItem[];
     const offersResult = await client.query(
       `SELECT o.*, COALESCE(json_agg(json_build_object('id', t.id, 'offer_id', t.offer_id,
@@ -169,7 +176,7 @@ export async function POST(request: NextRequest) {
          AND (status <> 'pending_payment' OR pending_expires_at > now())
        GROUP BY pickup_at`, [restaurant.id, current],
     );
-    const slotCounts = new Map<string, number>(slotCountsResult.rows.map((row: any) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
+    const slotCounts = new Map<string, number>((slotCountsResult.rows as unknown as PickupCountRow[]).map((row) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
     const availableSlots = generatePickupSlots({
       openTime: String(restaurant.ordering_open_time), closeTime: String(restaurant.ordering_close_time),
       prepMinutes: Number(restaurant.ordering_prep_minutes), slotMinutes: Number(restaurant.ordering_slot_minutes),

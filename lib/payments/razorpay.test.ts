@@ -26,7 +26,11 @@ describe("Razorpay test adapter", () => {
   });
 
   it("rejects zero-value payments and sends the server-built amount to Orders API", async () => {
-    const fetcher = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({ id: "order_test", amount: 1234, currency: "INR" }), { status: 200 }));
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => new Response(JSON.stringify({
+      id: String(input).endsWith("/orders") && init?.method === "POST" ? "order_test" : "unexpected_order",
+      amount: 1234,
+      currency: "INR",
+    }), { status: 200 }));
     const provider = createRazorpayProvider(credentials, fetcher as typeof fetch);
     expect(() => provider.createOrder({ amountPaise: 0, currency: "INR", receipt: "receipt-123456" })).toThrow();
     await provider.createOrder({ amountPaise: 1234, currency: "INR", receipt: "receipt-123456" });

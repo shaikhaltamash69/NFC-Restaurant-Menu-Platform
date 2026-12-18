@@ -77,7 +77,9 @@ async function DevHomeContent() {
       `SELECT o.id AS "orderId", o.restaurant_id AS "restaurantId", r.name AS "restaurantName",
         o.order_number AS "orderNumber", o.customer_name AS "customerName", o.total_paise AS "totalPaise",
         p.refund_error_code AS "errorCode", p.refund_attempt_count AS "attemptCount",
-        p.refund_next_attempt_at AS "nextAttemptAt", p.refund_manual_required AS "manualRequired",
+        p.refund_next_attempt_at AS "nextAttemptAt",
+        (p.refund_next_attempt_at IS NULL OR p.refund_next_attempt_at <= now()) AS "retryAvailable",
+        p.refund_manual_required AS "manualRequired",
         o.updated_at AS "updatedAt"
        FROM public.orders o JOIN public.payments p ON p.order_id=o.id
        JOIN public.restaurants r ON r.id=o.restaurant_id

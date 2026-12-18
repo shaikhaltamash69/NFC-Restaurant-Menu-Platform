@@ -10,6 +10,7 @@ export type RefundFailure = {
   errorCode: string | null;
   attemptCount: number;
   nextAttemptAt: string | Date | null;
+  retryAvailable: boolean;
   manualRequired: boolean;
   updatedAt: string | Date;
 };
@@ -25,14 +26,14 @@ export function RefundFailurePanel({ failures, allowRetry = false }: { failures:
       <ul className="space-y-3">
         {failures.map((failure) => {
           const retryAt = failure.nextAttemptAt ? new Date(failure.nextAttemptAt) : null;
-          const canRetry = !failure.manualRequired && failure.attemptCount < 5 && (!retryAt || retryAt.getTime() <= Date.now());
+          const canRetry = failure.retryAvailable && !failure.manualRequired && failure.attemptCount < 5;
           return (
             <li key={failure.orderId} className="flex flex-col gap-2 rounded-xl border border-amber-300/70 bg-white/60 p-3 dark:border-amber-800/70 dark:bg-black/10 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0 text-sm">
                 <p className="font-medium">{failure.restaurantName ? `${failure.restaurantName} · ` : ""}Order #{failure.orderNumber} · {failure.customerName}</p>
                 <p className="mt-0.5 text-xs opacity-75">₹{(failure.totalPaise / 100).toFixed(2)} · {failure.errorCode ?? "Refund status requires review"} · {failure.attemptCount}/5 attempts</p>
                 {failure.manualRequired && <p className="mt-1 text-xs font-semibold">Retry limit reached. Contact the customer and resolve this in Razorpay.</p>}
-                {!failure.manualRequired && retryAt && retryAt.getTime() > Date.now() && <p className="mt-1 text-xs">Next retry available {retryAt.toLocaleString("en-IN")}.</p>}
+                {!failure.manualRequired && !failure.retryAvailable && retryAt && <p className="mt-1 text-xs">Next retry available {retryAt.toLocaleString("en-IN")}.</p>}
               </div>
               {allowRetry && canRetry && (
                 <form action={retryFailedOrderRefund} className="shrink-0">
