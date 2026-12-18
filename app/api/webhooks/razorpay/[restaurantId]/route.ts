@@ -87,6 +87,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           await client.query(
             `UPDATE public.payments SET refund_id=$1, refund_status=$2, status=CASE WHEN $2='processed' THEN 'refunded' ELSE status END,
               refund_error_code=CASE WHEN $2='failed' THEN 'PROVIDER_REFUND_FAILED' ELSE NULL END,
+              refund_next_attempt_at=CASE WHEN $2='processed' THEN NULL
+                WHEN refund_attempt_count >= 5 THEN NULL
+                ELSE now()+make_interval(mins => (power(2, GREATEST(0, refund_attempt_count-1)))::int) END,
+              refund_manual_required=($2='failed' AND refund_attempt_count >= 5),
               raw_event_ids=CASE WHEN $3::text IS NULL OR $3=ANY(raw_event_ids) THEN raw_event_ids ELSE array_append(raw_event_ids,$3) END,
               updated_at=now() WHERE order_id=$4`,
             [refund.id, isProcessedEvent ? "processed" : "failed", eventId ?? null, refundRow.order_id],

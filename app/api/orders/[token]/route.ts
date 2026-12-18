@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { safeErrorCode } from "@/lib/safe-error";
 import { processOrderRefund } from "@/lib/orders/refunds";
+import { consumeOrderRateLimit } from "@/lib/orders/rate-limit";
+import { processDueOrders } from "@/lib/orders/sweep-processor";
 
 export const runtime = "nodejs";
 
@@ -13,8 +15,9 @@ export async function GET(_request: NextRequest, { params }: Context) {
   const { token } = await params;
   if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) return invalid();
   try {
-    const result = await getDb().query(
-      `SELECT o.order_number, o.pickup_code, o.status, o.subtotal_paise, o.discount_paise,
+    const db = getDb();
+    const statusSql =
+      `SELECT o.id, o.restaurant_id, o.order_number, o.pickup_code, o.status, o.subtotal_paise, o.discount_paise,
               o.packaging_fee_paise, o.total_paise, o.currency, o.pickup_at,
               o.created_at, r.name AS restaurant_name,
               COALESCE(json_agg(json_build_object('name', i.name_snapshot, 'variant', i.variant_snapshot,
@@ -22,10 +25,19 @@ export async function GET(_request: NextRequest, { params }: Context) {
                 FILTER (WHERE i.id IS NOT NULL), '[]') AS items
        FROM public.orders o JOIN public.restaurants r ON r.id = o.restaurant_id
        LEFT JOIN public.order_items i ON i.order_id = o.id
-       WHERE o.public_token = $1 GROUP BY o.id, r.name`, [token],
-    );
-    const order = result.rows[0];
+       WHERE o.public_token = $1 GROUP BY o.id, r.name`;
+    const result = await db.query(statusSql, [token]);
+    let order = result.rows[0];
     if (!order) return invalid();
+    try {
+      if (await consumeOrderRateLimit(db, `opportunistic-order-sweep:${order.restaurant_id}`, 1)) {
+        await processDueOrders(db, String(order.restaurant_id));
+        const refreshed = await db.query(statusSql, [token]);
+        order = refreshed.rows[0] ?? order;
+      }
+    } catch (error) {
+      console.error("[orders] opportunistic_sweep_failed", safeErrorCode(error));
+    }
     return NextResponse.json({
       orderNumber: order.order_number, pickupCode: order.pickup_code, status: order.status,
       subtotalPaise: Number(order.subtotal_paise), discountPaise: Number(order.discount_paise),

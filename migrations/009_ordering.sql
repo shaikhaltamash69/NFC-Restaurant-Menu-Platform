@@ -2,6 +2,7 @@
 ALTER TABLE public.restaurants
   ADD COLUMN IF NOT EXISTS ordering_enabled boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS ordering_accept_minutes integer NOT NULL DEFAULT 5 CHECK (ordering_accept_minutes BETWEEN 1 AND 60),
+  ADD COLUMN IF NOT EXISTS ordering_pending_minutes integer NOT NULL DEFAULT 10 CHECK (ordering_pending_minutes BETWEEN 1 AND 60),
   ADD COLUMN IF NOT EXISTS ordering_prep_minutes integer NOT NULL DEFAULT 10 CHECK (ordering_prep_minutes BETWEEN 0 AND 240),
   ADD COLUMN IF NOT EXISTS ordering_slot_minutes integer NOT NULL DEFAULT 10 CHECK (ordering_slot_minutes BETWEEN 5 AND 60),
   ADD COLUMN IF NOT EXISTS ordering_slot_capacity integer NOT NULL DEFAULT 6 CHECK (ordering_slot_capacity BETWEEN 1 AND 100),
@@ -44,6 +45,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   total_paise integer NOT NULL CHECK (total_paise >= 0),
   currency text NOT NULL DEFAULT 'INR' CHECK (currency = 'INR'),
   pickup_at timestamptz NOT NULL,
+  pending_expires_at timestamptz NOT NULL DEFAULT (now() + interval '10 minutes'),
   accept_deadline timestamptz,
   accepted_at timestamptz,
   ready_at timestamptz,
@@ -55,6 +57,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
   CHECK (discount_paise <= subtotal_paise),
   CHECK (total_paise = subtotal_paise - discount_paise + packaging_fee_paise)
 );
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS pending_expires_at timestamptz NOT NULL DEFAULT (now() + interval '10 minutes');
 CREATE UNIQUE INDEX IF NOT EXISTS orders_daily_number_unique_idx ON public.orders (restaurant_id, order_day, order_number);
 CREATE INDEX IF NOT EXISTS orders_restaurant_status_created_idx
   ON public.orders (restaurant_id, status, created_at DESC);
@@ -64,6 +67,10 @@ CREATE INDEX IF NOT EXISTS orders_pending_deadline_idx
   ON public.orders (accept_deadline) WHERE status = 'paid';
 CREATE INDEX IF NOT EXISTS orders_pending_payment_created_idx
   ON public.orders (created_at) WHERE status = 'pending_payment';
+CREATE INDEX IF NOT EXISTS orders_pending_payment_expiry_idx
+  ON public.orders (pending_expires_at) WHERE status = 'pending_payment';
+CREATE INDEX IF NOT EXISTS orders_pending_phone_expiry_idx
+  ON public.orders (restaurant_id, customer_phone, pending_expires_at) WHERE status = 'pending_payment';
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.order_items (
@@ -104,7 +111,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id uuid NOT NULL UNIQUE REFERENCES public.orders(id) ON DELETE RESTRICT,
   provider text NOT NULL CHECK (provider = 'razorpay'),
-  provider_order_id text NOT NULL UNIQUE,
+  provider_order_id text UNIQUE,
   provider_payment_id text UNIQUE,
   status text NOT NULL CHECK (status IN ('created', 'authorized', 'captured', 'failed', 'refunded')),
   amount_paise integer NOT NULL CHECK (amount_paise > 0),
@@ -112,12 +119,21 @@ CREATE TABLE IF NOT EXISTS public.payments (
   refund_id text,
   refund_status text CHECK (refund_status IN ('pending', 'processed', 'failed')),
   refund_error_code text,
+  refund_attempt_count integer NOT NULL DEFAULT 0 CHECK (refund_attempt_count BETWEEN 0 AND 5),
+  refund_next_attempt_at timestamptz,
+  refund_manual_required boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS payments_refund_retry_idx
   ON public.payments (refund_status, updated_at) WHERE refund_status IN ('pending', 'failed');
 CREATE UNIQUE INDEX IF NOT EXISTS payments_refund_id_unique_idx ON public.payments (refund_id) WHERE refund_id IS NOT NULL;
+ALTER TABLE public.payments ALTER COLUMN provider_order_id DROP NOT NULL;
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS refund_attempt_count integer NOT NULL DEFAULT 0 CHECK (refund_attempt_count BETWEEN 0 AND 5);
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS refund_next_attempt_at timestamptz;
+ALTER TABLE public.payments ADD COLUMN IF NOT EXISTS refund_manual_required boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS payments_refund_next_attempt_idx
+  ON public.payments (refund_next_attempt_at) WHERE refund_status='failed' AND refund_attempt_count < 5 AND refund_manual_required=false;
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.restaurant_payment_credentials (

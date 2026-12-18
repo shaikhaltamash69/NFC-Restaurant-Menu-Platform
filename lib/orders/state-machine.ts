@@ -15,7 +15,7 @@ const transitions: Record<OrderStatus, Partial<Record<OrderStatus, readonly Orde
   cancelled: { refund_pending: ["system", "gateway"] },
   refund_pending: { refunded: ["system", "gateway"], refund_failed: ["system", "gateway"] },
   refunded: {},
-  refund_failed: { refund_pending: ["system"] },
+  refund_failed: { refund_pending: ["system", "kitchen"] },
 };
 
 export function canTransition(from: OrderStatus, to: OrderStatus, actor: OrderActor): boolean {

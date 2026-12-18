@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireDeveloperContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import type { Restaurant } from "@/types/database";
+import { RefundFailurePanel, type RefundFailure } from "@/components/orders/refund-failure-panel";
 
 function getSevenDaysAgoIso() {
   return new Date(Date.now() - 7 * 86_400_000).toISOString();
@@ -70,13 +71,32 @@ async function DevHomeContent() {
     0
   );
   const totalActive = restaurants.filter((r) => r.status === "active").length;
+  let refundFailures: RefundFailure[] = [];
+  try {
+    const failures = await db.query(
+      `SELECT o.id AS "orderId", o.restaurant_id AS "restaurantId", r.name AS "restaurantName",
+        o.order_number AS "orderNumber", o.customer_name AS "customerName", o.total_paise AS "totalPaise",
+        p.refund_error_code AS "errorCode", p.refund_attempt_count AS "attemptCount",
+        p.refund_next_attempt_at AS "nextAttemptAt", p.refund_manual_required AS "manualRequired",
+        o.updated_at AS "updatedAt"
+       FROM public.orders o JOIN public.payments p ON p.order_id=o.id
+       JOIN public.restaurants r ON r.id=o.restaurant_id
+       WHERE o.status='refund_failed' ORDER BY o.updated_at DESC LIMIT 100`,
+    );
+    refundFailures = failures.rows as RefundFailure[];
+  } catch {
+    // Ordering schema remains optional until migration 009 is applied.
+  }
 
   return (
-    <DevRestaurantsClient
-      restaurants={restaurants}
-      totalTaps7d={totalTaps7d}
-      totalActive={totalActive}
-    />
+    <>
+      <RefundFailurePanel failures={refundFailures} allowRetry />
+      <DevRestaurantsClient
+        restaurants={restaurants}
+        totalTaps7d={totalTaps7d}
+        totalActive={totalActive}
+      />
+    </>
   );
 }
 

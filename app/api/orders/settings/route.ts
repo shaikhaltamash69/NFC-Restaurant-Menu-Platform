@@ -10,7 +10,7 @@ export const runtime = "nodejs";
 const schema = z.object({
   restaurantId: z.string().uuid(),
   orderingEnabled: z.boolean(), orderingPaused: z.boolean(),
-  acceptMinutes: z.number().int().min(1).max(60), prepMinutes: z.number().int().min(0).max(240),
+  acceptMinutes: z.number().int().min(1).max(60), pendingMinutes: z.number().int().min(1).max(60), prepMinutes: z.number().int().min(0).max(240),
   slotMinutes: z.number().int().min(5).max(60), slotCapacity: z.number().int().min(1).max(100),
   openTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
   closeTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
@@ -28,10 +28,21 @@ export async function GET(request: NextRequest) {
   if (!allowedRestaurant) return NextResponse.json({ error: "Owner access required." }, { status: 403 });
   try {
     const result = await getDb().query(
-      `SELECT r.ordering_enabled, r.ordering_paused, r.ordering_accept_minutes, r.ordering_prep_minutes,
+      `SELECT r.ordering_enabled, r.ordering_paused, r.ordering_accept_minutes, r.ordering_pending_minutes, r.ordering_prep_minutes,
         r.ordering_slot_minutes, r.ordering_slot_capacity, r.ordering_open_time, r.ordering_close_time,
         r.ordering_policy, r.ordering_packaging_fee_paise,
-        EXISTS(SELECT 1 FROM public.restaurant_payment_credentials c WHERE c.restaurant_id=r.id) AS credentials_configured
+        EXISTS(SELECT 1 FROM public.restaurant_payment_credentials c WHERE c.restaurant_id=r.id) AS credentials_configured,
+        COALESCE((SELECT json_agg(failure ORDER BY updated_at DESC) FROM (
+          SELECT json_build_object(
+            'orderId', o.id, 'orderNumber', o.order_number, 'customerName', o.customer_name,
+            'totalPaise', o.total_paise, 'errorCode', p.refund_error_code,
+            'attemptCount', p.refund_attempt_count, 'nextAttemptAt', p.refund_next_attempt_at,
+            'manualRequired', p.refund_manual_required, 'updatedAt', o.updated_at
+          ) AS failure, o.updated_at
+          FROM public.orders o JOIN public.payments p ON p.order_id=o.id
+          WHERE o.restaurant_id=r.id AND o.status='refund_failed'
+          ORDER BY o.updated_at DESC LIMIT 50
+        ) AS failures), '[]'::json) AS refund_failures
        FROM public.restaurants r WHERE r.id=$1`, [allowedRestaurant],
     );
     if (!result.rows[0]) return NextResponse.json({ error: "Restaurant not found." }, { status: 404 });
@@ -61,11 +72,11 @@ export async function POST(request: NextRequest) {
   try {
     await getDb().query(
       `UPDATE public.restaurants SET ordering_enabled=$1, ordering_paused=$2,
-        ordering_accept_minutes=$3, ordering_prep_minutes=$4, ordering_slot_minutes=$5,
-        ordering_slot_capacity=$6, ordering_open_time=$7::time, ordering_close_time=$8::time,
-        ordering_policy=$9, ordering_packaging_fee_paise=$10, updated_at=now()
-       WHERE id=$11`,
-      [parsed.data.orderingEnabled, parsed.data.orderingPaused, parsed.data.acceptMinutes,
+        ordering_accept_minutes=$3, ordering_pending_minutes=$4, ordering_prep_minutes=$5, ordering_slot_minutes=$6,
+        ordering_slot_capacity=$7, ordering_open_time=$8::time, ordering_close_time=$9::time,
+        ordering_policy=$10, ordering_packaging_fee_paise=$11, updated_at=now()
+       WHERE id=$12`,
+      [parsed.data.orderingEnabled, parsed.data.orderingPaused, parsed.data.acceptMinutes, parsed.data.pendingMinutes,
        parsed.data.prepMinutes, parsed.data.slotMinutes, parsed.data.slotCapacity,
        parsed.data.openTime, parsed.data.closeTime, parsed.data.policy,
        parsed.data.packagingFeePaise, restaurantId],

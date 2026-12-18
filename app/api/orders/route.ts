@@ -67,6 +67,7 @@ export async function GET(request: NextRequest) {
     const orderCounts = await db.query(
       `SELECT pickup_at, count(*)::int AS count FROM public.orders
        WHERE restaurant_id=$1 AND pickup_at >= $2 AND status IN ('pending_payment','paid','accepted','preparing','ready')
+         AND (status <> 'pending_payment' OR pending_expires_at > now())
        GROUP BY pickup_at`, [restaurant.id, now],
     );
     const counts = new Map<string, number>(orderCounts.rows.map((row: any) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
@@ -102,12 +103,14 @@ export async function POST(request: NextRequest) {
   }
   const client = await db.connect();
   let transaction = false;
+  let clientReleased = false;
+  let reservedOrder: { id: string; orderNumber: number; publicToken: string; pickupCode: string; totalPaise: number; encryptedCredentials: { key_id_enc: string; key_secret_enc: string; webhook_secret_enc: string } } | null = null;
   try {
     await client.query("BEGIN");
     transaction = true;
     const restaurantResult = await client.query(
       `SELECT id, ordering_enabled, ordering_paused, ordering_open_time, ordering_close_time,
-              ordering_prep_minutes, ordering_slot_minutes, ordering_slot_capacity,
+              ordering_pending_minutes, ordering_prep_minutes, ordering_slot_minutes, ordering_slot_capacity,
               ordering_accept_minutes, ordering_packaging_fee_paise
        FROM public.restaurants WHERE slug = $1 AND status = 'active' FOR UPDATE`, [parsed.data.slug],
     );
@@ -116,6 +119,16 @@ export async function POST(request: NextRequest) {
     if (!restaurant.ordering_enabled) { await client.query("ROLLBACK"); transaction = false; return jsonError("Online ordering is unavailable.", 409); }
     if (restaurant.ordering_paused) { await client.query("ROLLBACK"); transaction = false; return jsonError("Ordering is paused. Please try again soon.", 409); }
     if (!restaurant.ordering_open_time || !restaurant.ordering_close_time) { await client.query("ROLLBACK"); transaction = false; return jsonError("Ordering hours are not configured.", 409); }
+
+    const unpaidResult = await client.query(
+      `SELECT count(*)::int AS count FROM public.orders
+       WHERE restaurant_id=$1 AND customer_phone=$2 AND status='pending_payment' AND pending_expires_at > now()`,
+      [restaurant.id, normalizedPhone],
+    );
+    if (Number(unpaidResult.rows[0]?.count ?? 0) >= 2) {
+      await client.query("ROLLBACK"); transaction = false;
+      return jsonError("You already have two unpaid orders. Complete or cancel one before starting another.", 409);
+    }
 
     const itemIds = [...new Set(parsed.data.lines.map((line) => line.itemId))];
     const itemResult = await client.query(
@@ -153,6 +166,7 @@ export async function POST(request: NextRequest) {
     const slotCountsResult = await client.query(
       `SELECT pickup_at, count(*)::int AS count FROM public.orders
        WHERE restaurant_id = $1 AND pickup_at >= $2 AND status IN ('pending_payment','paid','accepted','preparing','ready')
+         AND (status <> 'pending_payment' OR pending_expires_at > now())
        GROUP BY pickup_at`, [restaurant.id, current],
     );
     const slotCounts = new Map<string, number>(slotCountsResult.rows.map((row: any) => [new Date(row.pickup_at).toISOString(), Number(row.count)]));
@@ -183,26 +197,16 @@ export async function POST(request: NextRequest) {
     const pickupCode = String(crypto.getRandomValues(new Uint16Array(1))[0] % 10_000).padStart(4, "0");
     const packagingFeePaise = Number(restaurant.ordering_packaging_fee_paise ?? 0);
     const totalPaise = priced.totalPaise + packagingFeePaise;
+    const pendingMinutes = Number(restaurant.ordering_pending_minutes ?? 10);
     if (!Number.isSafeInteger(totalPaise) || totalPaise < 1) throw new Error("Invalid order total");
-    const credentials = {
-      keyId: await decryptSecret(encryptedCredentials.key_id_enc),
-      keySecret: await decryptSecret(encryptedCredentials.key_secret_enc),
-      webhookSecret: await decryptSecret(encryptedCredentials.webhook_secret_enc),
-    };
-    const provider = createRazorpayProvider(credentials);
-    const providerOrder = await provider.createOrder({ amountPaise: totalPaise, currency: "INR", receipt: `tm-${orderId.replaceAll("-", "")}` });
-    if (!providerOrder.id || Number(providerOrder.amount) !== totalPaise || providerOrder.currency !== "INR") {
-      throw new Error("Payment provider returned a mismatched order");
-    }
-
     await client.query(
       `INSERT INTO public.orders (id, restaurant_id, order_day, order_number, public_token, pickup_code,
         customer_name, customer_phone, notes, status, subtotal_paise, discount_paise, packaging_fee_paise,
-        total_paise, pickup_at)
-       VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,'pending_payment',$10,$11,$12,$13,$14)`,
+        total_paise, pickup_at, pending_expires_at)
+       VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9,'pending_payment',$10,$11,$12,$13,$14,now()+($15 * interval '1 minute'))`,
       [orderId, restaurant.id, pickupDay(current), orderNumber, publicToken, pickupCode,
        parsed.data.customerName, normalizedPhone, parsed.data.notes, priced.subtotalPaise,
-       priced.discountPaise, packagingFeePaise, totalPaise, pickupAt],
+       priced.discountPaise, packagingFeePaise, totalPaise, pickupAt, pendingMinutes],
     );
     for (const line of priced.lines) {
       await client.query(
@@ -214,20 +218,76 @@ export async function POST(request: NextRequest) {
     }
     await client.query(
       `INSERT INTO public.payments (order_id, provider, provider_order_id, status, amount_paise)
-       VALUES ($1,'razorpay',$2,'created',$3)`, [orderId, providerOrder.id, totalPaise],
+       VALUES ($1,'razorpay',NULL,'created',$2)`, [orderId, totalPaise],
     );
     await client.query("COMMIT");
     transaction = false;
+    const reservation = {
+      id: orderId, orderNumber, publicToken, pickupCode, totalPaise,
+      encryptedCredentials,
+    };
+    reservedOrder = reservation;
+    await client.release();
+    clientReleased = true;
+
+    const credentials = {
+      keyId: await decryptSecret(encryptedCredentials.key_id_enc),
+      keySecret: await decryptSecret(encryptedCredentials.key_secret_enc),
+      webhookSecret: await decryptSecret(encryptedCredentials.webhook_secret_enc),
+    };
+    const provider = createRazorpayProvider(credentials);
+    const providerOrder = await provider.createOrder({ amountPaise: reservation.totalPaise, currency: "INR", receipt: `tm-${orderId.replaceAll("-", "")}` });
+    if (!providerOrder.id || Number(providerOrder.amount) !== reservation.totalPaise || providerOrder.currency !== "INR") {
+      throw new Error("Payment provider returned a mismatched order");
+    }
+    const paymentClient = await db.connect();
+    try {
+      await paymentClient.query("BEGIN");
+      const saved = await paymentClient.query(
+        `UPDATE public.payments p SET provider_order_id=$1, updated_at=now()
+         FROM public.orders o
+         WHERE p.order_id=$2 AND p.provider_order_id IS NULL AND p.status='created'
+           AND o.id=p.order_id AND o.status='pending_payment' AND o.pending_expires_at > now()
+         RETURNING p.provider_order_id`, [providerOrder.id, orderId],
+      );
+      if (!saved.rowCount) {
+        const existing = await paymentClient.query(
+          `SELECT p.provider_order_id FROM public.payments p JOIN public.orders o ON o.id=p.order_id
+           WHERE p.order_id=$1 AND p.status='created' AND o.status='pending_payment' AND o.pending_expires_at > now()`, [orderId],
+        );
+        if (existing.rows[0]?.provider_order_id !== providerOrder.id) throw new Error("Payment order reservation was no longer active");
+      }
+      await paymentClient.query("COMMIT");
+    } catch (error) {
+      try { await paymentClient.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
+      throw error;
+    } finally { await paymentClient.release(); }
     return NextResponse.json({
-      token: publicToken, orderNumber, pickupCode, totalPaise,
+      token: reservation.publicToken, orderNumber: reservation.orderNumber, pickupCode: reservation.pickupCode, totalPaise: reservation.totalPaise,
       razorpay: { keyId: credentials.keyId, orderId: providerOrder.id, amount: providerOrder.amount, currency: "INR" },
     }, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (transaction) { try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ } }
+    if (reservedOrder) {
+      try {
+        const expired = await db.query(
+          `UPDATE public.orders SET status='expired', updated_at=now()
+           WHERE id=$1 AND status='pending_payment' RETURNING id`, [reservedOrder.id],
+        );
+        if (expired.rowCount) {
+          await db.query("UPDATE public.payments SET status='failed', updated_at=now() WHERE order_id=$1 AND status='created'", [reservedOrder.id]);
+          await db.query(`INSERT INTO public.order_events(order_id,from_status,to_status,actor,note)
+            VALUES($1,'pending_payment','expired','system','Payment setup could not be completed')`, [reservedOrder.id]);
+        }
+      } catch (cleanupError) {
+        console.error("[orders] reservation_cleanup_failed", safeErrorCode(cleanupError));
+      }
+    }
     if (error instanceof Error && error.name === "OrderPricingError") return jsonError("One or more items changed. Please review your order.", 409);
     console.error("[orders] create_failed", safeErrorCode(error));
+    if (reservedOrder) return jsonError("Payment setup is temporarily unavailable. Please try again.", 503);
     return jsonError("We could not start this order. Please try again.", 500);
   } finally {
-    await client.release();
+    if (!clientReleased) await client.release();
   }
 }

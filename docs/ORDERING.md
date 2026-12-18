@@ -9,7 +9,7 @@ This phase adds server-side ordering and payment primitives. Ordering is off by 
 - Conditional status transitions and event writes in one transaction.
 - AES-256-GCM encryption for stored gateway credentials.
 - A `PaymentProvider` contract and a Razorpay adapter that accepts only `rzp_test_` key IDs.
-- Order creation, public order status/cancellation, checkout verification, and a Razorpay webhook endpoint.
+- Order creation with an expiring slot reservation before the Razorpay network call, public order status/cancellation, checkout verification, and a Razorpay webhook endpoint.
 - A restaurant-specific policy page at `/r/<slug>/policy`, linked from the menu footer.
 
 The kitchen UI, owner settings form, and a Cashfree adapter are separate follow-up work. The backend sweep endpoint is implemented, but it still needs a staging-only scheduled caller. Configure payment credentials through the protected owner settings API before enabling ordering; do not insert live credentials into application code or source control.
@@ -24,7 +24,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 Set it independently in local development and the staging Worker secret store. Keep the same key available when decrypting credentials already encrypted with it. Rotating it requires decrypting and re-encrypting every stored gateway secret before replacing the old key.
 
-`ORDER_SWEEP_SECRET` protects `POST /api/orders/sweep`. Use a separate random secret of at least 32 characters in the staging Worker and call the endpoint from a staging-only scheduled job once per minute. The sweep expires abandoned payment attempts and queues refunds for rejected, cancelled, or unaccepted orders. It checks refunds that remain pending; a definitive provider failure needs an owner/operator to review and retry safely in the gateway dashboard.
+`ORDER_SWEEP_SECRET` protects `POST /api/orders/sweep`. Use a separate random secret of at least 32 characters in the staging Worker and call the endpoint from a staging-only scheduled job once per minute. The sweep expires payment reservations after the restaurant pending window (10 minutes by default), queues refunds for rejected, cancelled, or unaccepted orders, and retries refunds with bounded exponential backoff. Refunds stop retrying after five provider attempts and appear in the owner dashboard and developer console for manual review. Order status polling also opportunistically sweeps that restaurant at most once per minute; configure the scheduled caller as the reliable background path.
 
 The application also needs `DATABASE_URL`. Razorpay credentials are stored encrypted per restaurant. During this phase the adapter rejects live key IDs and will not send live-mode requests.
 
@@ -37,21 +37,21 @@ Configure the Test Mode webhook to point to the staging endpoint `https://<stagi
 ## API
 
 - `GET /api/orders?slug=<restaurant>` — returns currently available pickup slots. The result is advisory; order creation checks capacity again under a restaurant lock.
-- `POST /api/orders` — validates a cart, re-reads current item/offer data, checks pause state and pickup capacity, reserves the daily number and creates a Razorpay test order.
+- `POST /api/orders` validates a cart, re-reads current item/offer data, checks pause state and pickup capacity, limits each normalized phone to two live unpaid orders per restaurant, reserves the daily number and pickup slot, then creates the Razorpay test order outside the database transaction.
 - `GET /api/orders/<public-token>` — returns the public status, item snapshot, pickup time and code. The token is a bearer secret; do not log it or include it in analytics.
 - `POST /api/orders/<public-token>` — cancels a not-yet-accepted order; captured payments enter the refund flow.
 - `POST /api/orders/<public-token>/verify` — validates the Checkout signature, then fetches provider status and marks the order paid only when the payment is captured and amount/currency/order match.
 - `POST /api/webhooks/razorpay/<restaurant-id>` — validates the HMAC over raw request bytes and processes supported payment events.
-- `GET/POST /api/orders/settings` and `POST /api/orders/settings/credentials` — owner-only settings read/write and encrypted Razorpay Test Mode credentials.
+- `GET/POST /api/orders/settings` and `POST /api/orders/settings/credentials` provide owner-only settings, refund-failure visibility, and encrypted Razorpay Test Mode credentials.
 - `POST /api/orders/sweep` — bearer-secret protected scheduled cleanup and refund retry endpoint.
 
 No convenience surcharge is added. An optional restaurant packaging charge is stored separately and defaults to zero.
 
 ## State and policy
 
-Default restaurant settings are: ordering disabled; five-minute acceptance window; ten-minute preparation and slot interval; capacity six orders per slot; and ordering not paused. The acceptance worker must refund an order automatically when the restaurant rejects it or the acceptance deadline expires. Customers may cancel before acceptance; after acceptance, the default policy does not refund. The page states that refunds normally take 5–7 working days to return to the original payment account. Owners must be able to edit these operational values and policy text in the owner settings UI before the ordering launch.
+Default restaurant settings are: ordering disabled; five-minute acceptance window; ten-minute pending-payment window, preparation time, and slot interval; capacity six orders per slot; and ordering not paused. The worker refunds an order when the restaurant rejects it or the acceptance deadline expires. Customers may cancel before acceptance; after acceptance, the default policy does not refund. Refund retry uses increasing delays and stops at five provider attempts; the owner dashboard and developer console show failed refunds and allow an authorized, audited retry while attempts remain. Refunds normally take 5-7 working days to return to the original payment account. Owners can edit these operational values and policy text before ordering launches.
 
-Daily order numbers reset by Asia/Kolkata calendar day and use an atomic counter row. Slot capacity includes payment-pending orders to reduce overbooking. Order creation currently has IP-based rate limits; it does not yet limit each phone number to two unpaid orders.
+Daily order numbers reset by Asia/Kolkata calendar day and use an atomic counter row. Slot capacity includes payment-pending reservations until `pending_expires_at`; the 10-minute default is configurable per restaurant. Payment setup reserves that slot and commits before calling Razorpay, then stores the provider order ID in a second transaction. If the process crashes between those steps, the protected or opportunistic sweep expires the reservation. Order creation has IP-based rate limits and a cap of two live unpaid orders per normalized phone per restaurant.
 
 ## Payment provider contract
 

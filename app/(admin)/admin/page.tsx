@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { requireAdminContext } from "@/lib/auth-context";
 import { getDb } from "@/lib/db";
 import type { DailySpecial, MenuItem, MenuView } from "@/types/database";
+import { RefundFailurePanel, type RefundFailure } from "@/components/orders/refund-failure-panel";
 
 function buildAnalyticsSummary(views: MenuView[], referenceMs: number) {
   const todayStr = new Intl.DateTimeFormat("en-CA", {
@@ -115,16 +116,34 @@ async function AdminHomeContent() {
   const views = viewsResult.rows as MenuView[];
   const activeOffersCount = parseInt(offersCountResult.rows[0]?.count || '0');
   const analytics = buildAnalyticsSummary(views, nowMs);
+  let refundFailures: RefundFailure[] = [];
+  try {
+    const failedRefunds = await db.query(
+      `SELECT o.id AS "orderId", o.restaurant_id AS "restaurantId", o.order_number AS "orderNumber",
+        o.customer_name AS "customerName", o.total_paise AS "totalPaise", p.refund_error_code AS "errorCode",
+        p.refund_attempt_count AS "attemptCount", p.refund_next_attempt_at AS "nextAttemptAt",
+        p.refund_manual_required AS "manualRequired", o.updated_at AS "updatedAt"
+       FROM public.orders o JOIN public.payments p ON p.order_id=o.id
+       WHERE o.restaurant_id=$1 AND o.status='refund_failed' ORDER BY o.updated_at DESC LIMIT 50`,
+      [ctx.restaurant.id],
+    );
+    refundFailures = failedRefunds.rows as RefundFailure[];
+  } catch {
+    // Ordering schema remains optional until migration 009 is applied.
+  }
 
   return (
-    <AdminHomeClient
-      restaurant={ctx.restaurant}
-      items={items}
-      currentSpecial={currentSpecial}
-      soldOutCount={soldOutCount}
-      activeOffersCount={activeOffersCount ?? 0}
-      analytics={analytics}
-    />
+    <>
+      <RefundFailurePanel failures={refundFailures} allowRetry={ctx.effectiveRole === "owner" || ctx.effectiveRole === "developer"} />
+      <AdminHomeClient
+        restaurant={ctx.restaurant}
+        items={items}
+        currentSpecial={currentSpecial}
+        soldOutCount={soldOutCount}
+        activeOffersCount={activeOffersCount ?? 0}
+        analytics={analytics}
+      />
+    </>
   );
 }
 
