@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { QuoteButton } from "@/components/homepage/quote-button";
 
-export function MenuFooterCredit({ restaurantName, isEmbedded, isPreview, themeMode }: { restaurantName: string; isEmbedded: boolean; isPreview: boolean; themeMode?: "light" | "dark" }) {
+export function MenuFooterCredit({ restaurantName, restaurantSlug, isEmbedded, isPreview, themeMode }: { restaurantName: string; restaurantSlug?: string; isEmbedded: boolean; isPreview: boolean; themeMode?: "light" | "dark" }) {
   if (isEmbedded || isPreview) return null;
   const message = `Hi! I saw TapMenu at ${restaurantName} and want a digital menu for my restaurant.`;
   return <div data-menu-theme={themeMode ?? "auto"} className="menu-footer-credit mt-6 border-t border-[var(--menu-border)] pt-5 text-[var(--menu-text-muted)]">
@@ -20,5 +20,6 @@ export function MenuFooterCredit({ restaurantName, isEmbedded, isPreview, themeM
         </div>
       </div>
     </div>
+    {restaurantSlug && <nav aria-label="Restaurant policy" className="mt-3 text-center text-xs"><Link href={`/r/${encodeURIComponent(restaurantSlug)}/policy`} className="underline-offset-4 hover:underline">Refund and cancellation policy</Link></nav>}
   </div>;
 }

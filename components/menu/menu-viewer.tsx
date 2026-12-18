@@ -837,7 +837,7 @@ export function MenuViewer({
         {/* Footer - Powered by TapMenu */}
         {!isEmbedded && (
           <footer className="mt-6 py-4 px-4 border-t border-zinc-100 dark:border-zinc-800 text-center">
-            <MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} />
+            <MenuFooterCredit restaurantName={restaurant.name} restaurantSlug={restaurant.slug} isEmbedded={isEmbedded} isPreview={isPreview} />
           </footer>
         )}
       </div>

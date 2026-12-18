@@ -1,15 +1,22 @@
 -- Phase 1 online ordering. This migration is intentionally not applied by this change.
 ALTER TABLE public.restaurants
   ADD COLUMN IF NOT EXISTS ordering_enabled boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS ordering_accept_minutes integer NOT NULL DEFAULT 5,
-  ADD COLUMN IF NOT EXISTS ordering_prep_minutes integer NOT NULL DEFAULT 10,
-  ADD COLUMN IF NOT EXISTS ordering_slot_minutes integer NOT NULL DEFAULT 10,
-  ADD COLUMN IF NOT EXISTS ordering_slot_capacity integer NOT NULL DEFAULT 6,
+  ADD COLUMN IF NOT EXISTS ordering_accept_minutes integer NOT NULL DEFAULT 5 CHECK (ordering_accept_minutes BETWEEN 1 AND 60),
+  ADD COLUMN IF NOT EXISTS ordering_prep_minutes integer NOT NULL DEFAULT 10 CHECK (ordering_prep_minutes BETWEEN 0 AND 240),
+  ADD COLUMN IF NOT EXISTS ordering_slot_minutes integer NOT NULL DEFAULT 10 CHECK (ordering_slot_minutes BETWEEN 5 AND 60),
+  ADD COLUMN IF NOT EXISTS ordering_slot_capacity integer NOT NULL DEFAULT 6 CHECK (ordering_slot_capacity BETWEEN 1 AND 100),
   ADD COLUMN IF NOT EXISTS ordering_open_time time,
   ADD COLUMN IF NOT EXISTS ordering_close_time time,
   ADD COLUMN IF NOT EXISTS ordering_paused boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS ordering_policy text,
   ADD COLUMN IF NOT EXISTS ordering_packaging_fee_paise integer NOT NULL DEFAULT 0 CHECK (ordering_packaging_fee_paise >= 0);
+
+UPDATE public.restaurants SET ordering_policy =
+  'Free cancellation before the restaurant accepts your order. Cancellations after acceptance are not refundable. If the restaurant rejects your order or does not accept it within the stated acceptance window, the payment will be refunded automatically. Refunds usually take 5–7 working days to appear in the original payment account.'
+WHERE ordering_policy IS NULL;
+ALTER TABLE public.restaurants ALTER COLUMN ordering_policy SET DEFAULT
+  'Free cancellation before the restaurant accepts your order. Cancellations after acceptance are not refundable. If the restaurant rejects your order or does not accept it within the stated acceptance window, the payment will be refunded automatically. Refunds usually take 5–7 working days to appear in the original payment account.';
+ALTER TABLE public.restaurants ALTER COLUMN ordering_policy SET NOT NULL;
 
 -- Existing add-ons were restaurant-wide. Ordering needs a stable item association
 -- so a client cannot attach another item's extras to an order.
@@ -55,6 +62,8 @@ CREATE INDEX IF NOT EXISTS orders_restaurant_pickup_status_idx
   ON public.orders (restaurant_id, pickup_at, status);
 CREATE INDEX IF NOT EXISTS orders_pending_deadline_idx
   ON public.orders (accept_deadline) WHERE status = 'paid';
+CREATE INDEX IF NOT EXISTS orders_pending_payment_created_idx
+  ON public.orders (created_at) WHERE status = 'pending_payment';
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.order_items (
@@ -66,7 +75,7 @@ CREATE TABLE IF NOT EXISTS public.order_items (
   addons_snapshot jsonb NOT NULL DEFAULT '[]'::jsonb,
   unit_price_paise integer NOT NULL CHECK (unit_price_paise >= 0),
   qty integer NOT NULL CHECK (qty BETWEEN 1 AND 20),
-  line_total_paise integer NOT NULL CHECK (line_total_paise >= 0)
+  line_total_paise integer NOT NULL CHECK (line_total_paise = unit_price_paise * qty)
 );
 CREATE INDEX IF NOT EXISTS order_items_order_idx ON public.order_items (order_id);
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
@@ -98,7 +107,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
   provider_order_id text NOT NULL UNIQUE,
   provider_payment_id text UNIQUE,
   status text NOT NULL CHECK (status IN ('created', 'authorized', 'captured', 'failed', 'refunded')),
-  amount_paise integer NOT NULL CHECK (amount_paise >= 0),
+  amount_paise integer NOT NULL CHECK (amount_paise > 0),
   raw_event_ids text[] NOT NULL DEFAULT '{}',
   refund_id text,
   refund_status text CHECK (refund_status IN ('pending', 'processed', 'failed')),
@@ -108,6 +117,7 @@ CREATE TABLE IF NOT EXISTS public.payments (
 );
 CREATE INDEX IF NOT EXISTS payments_refund_retry_idx
   ON public.payments (refund_status, updated_at) WHERE refund_status IN ('pending', 'failed');
+CREATE UNIQUE INDEX IF NOT EXISTS payments_refund_id_unique_idx ON public.payments (refund_id) WHERE refund_id IS NOT NULL;
 ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
 
 CREATE TABLE IF NOT EXISTS public.restaurant_payment_credentials (
@@ -120,3 +130,13 @@ CREATE TABLE IF NOT EXISTS public.restaurant_payment_credentials (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE public.restaurant_payment_credentials ENABLE ROW LEVEL SECURITY;
+
+-- Distributed, pseudonymous request buckets for public ordering. Raw IP addresses are never stored.
+CREATE TABLE IF NOT EXISTS public.order_rate_limits (
+  subject_hash char(64) NOT NULL,
+  bucket_start timestamptz NOT NULL,
+  request_count integer NOT NULL CHECK (request_count > 0),
+  PRIMARY KEY (subject_hash, bucket_start)
+);
+CREATE INDEX IF NOT EXISTS order_rate_limits_bucket_idx ON public.order_rate_limits (bucket_start);
+ALTER TABLE public.order_rate_limits ENABLE ROW LEVEL SECURITY;

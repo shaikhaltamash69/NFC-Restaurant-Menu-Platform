@@ -581,7 +581,7 @@ export function MenuViewerRedesign({
             <RestaurantContactGrid links={contactLinks} restaurantName={restaurant.name} />
             {openingHours.length > 0 && <div><h3 className="font-medium text-text">Opening hours</h3><ul>{openingHours.map((hours, i) => <li key={`${i}-${hours}`}>{hours}</li>)}</ul></div>}
           </div>
-          <MenuFooterCredit restaurantName={restaurant.name} isEmbedded={isEmbedded} isPreview={isPreview} />
+          <MenuFooterCredit restaurantName={restaurant.name} restaurantSlug={restaurant.slug} isEmbedded={isEmbedded} isPreview={isPreview} />
         </div>
       </footer>
 

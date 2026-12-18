@@ -1,0 +1,75 @@
+# Online ordering (Phase 1)
+
+This phase adds server-side ordering and payment primitives. Ordering is off by default for every restaurant. The migration in `migrations/009_ordering.sql` is deliberately **not applied** by this branch.
+
+## What is included
+
+- Integer paise pricing, reusing the platform's current item offer calculation. Prices and availability are read from the database; client-sent prices are ignored.
+- Pickup-slot generation in Asia/Kolkata, serialized daily order numbers, a four-digit pickup code, item snapshots and an order event history.
+- Conditional status transitions and event writes in one transaction.
+- AES-256-GCM encryption for stored gateway credentials.
+- A `PaymentProvider` contract and a Razorpay adapter that accepts only `rzp_test_` key IDs.
+- Order creation, public order status/cancellation, checkout verification, and a Razorpay webhook endpoint.
+- A restaurant-specific policy page at `/r/<slug>/policy`, linked from the menu footer.
+
+The kitchen UI, owner settings form, refund/acceptance timeout worker, and a Cashfree adapter are separate follow-up work. Configure payment credentials through a protected owner settings flow before enabling ordering; do not insert live credentials into application code or source control.
+
+## Configuration
+
+`ORDER_KEYS_SECRET` must be a base64 string that decodes to exactly 32 random bytes. Set it only in an isolated staging environment until ordering is reviewed for production. Generate it locally with:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Set it independently in local development and the staging Worker secret store. Keep the same key available when decrypting credentials already encrypted with it. Rotating it requires decrypting and re-encrypting every stored gateway secret before replacing the old key.
+
+`ORDER_SWEEP_SECRET` protects `POST /api/orders/sweep`. Use a separate random secret of at least 32 characters in the staging Worker and call the endpoint from a staging-only scheduled job once per minute. The sweep expires abandoned payment attempts and queues refunds for rejected, cancelled, or unaccepted orders. It checks refunds that remain pending; a definitive provider failure needs an owner/operator to review and retry safely in the gateway dashboard.
+
+The application also needs `DATABASE_URL`. Razorpay credentials are stored encrypted per restaurant. During this phase the adapter rejects live key IDs and will not send live-mode requests.
+
+## API
+
+- `GET /api/orders?slug=<restaurant>` — returns currently available pickup slots. The result is advisory; order creation checks capacity again under a restaurant lock.
+- `POST /api/orders` — validates a cart, re-reads current item/offer data, checks pause state and pickup capacity, reserves the daily number and creates a Razorpay test order.
+- `GET /api/orders/<public-token>` — returns the public status, item snapshot, pickup time and code. The token is a bearer secret; do not log it or include it in analytics.
+- `POST /api/orders/<public-token>` — cancels a not-yet-accepted order; captured payments enter the refund flow.
+- `POST /api/orders/<public-token>/verify` — validates the Checkout signature, then fetches provider status and marks the order paid only when the payment is captured and amount/currency/order match.
+- `POST /api/webhooks/razorpay/<restaurant-id>` — validates the HMAC over raw request bytes and processes supported payment events.
+- `GET/POST /api/orders/settings` and `POST /api/orders/settings/credentials` — owner-only settings read/write and encrypted Razorpay Test Mode credentials.
+- `POST /api/orders/sweep` — bearer-secret protected scheduled cleanup and refund retry endpoint.
+
+No convenience surcharge is added. An optional restaurant packaging charge is stored separately and defaults to zero.
+
+## State and policy
+
+Default restaurant settings are: ordering disabled; five-minute acceptance window; ten-minute preparation and slot interval; capacity six orders per slot; and ordering not paused. The acceptance worker must refund an order automatically when the restaurant rejects it or the acceptance deadline expires. Customers may cancel before acceptance; after acceptance, the default policy does not refund. The page states that refunds normally take 5–7 working days to return to the original payment account. Owners must be able to edit these operational values and policy text in the owner settings UI before the ordering launch.
+
+Daily order numbers reset by Asia/Kolkata calendar day and use an atomic counter row. Slot capacity includes payment-pending orders to reduce overbooking; a later timeout worker must expire abandoned payment attempts.
+
+## Payment provider contract
+
+An additional provider implements `PaymentProvider`:
+
+1. `createOrder` creates a server-side provider order in integer minor units.
+2. `verifyCheckoutSignature` authenticates the provider's browser return payload.
+3. `verifyWebhook` authenticates the original raw webhook bytes.
+4. `refund` starts an idempotent refund for a captured payment.
+5. `fetchPaymentStatus` and `fetchRefundStatus` retrieve current provider-side states for reconciliation.
+
+Each provider must keep credentials server-side, compare amounts/currencies/order IDs to stored values, tolerate duplicate and out-of-order notifications, and never treat a browser success callback or an `authorized` payment as captured.
+
+## Razorpay behavior to account for
+
+Razorpay's Orders API accepts the amount in currency subunits (paise for INR). Its Standard Checkout integration requires server-side signature verification and a trusted status check. The checkout signature and webhook signature use different inputs/secrets: checkout uses the stored Razorpay order ID and payment ID with the API key secret; webhooks use HMAC-SHA256 over the raw HTTP body with the separately configured webhook secret. Only a captured payment should mark an order paid. Refund calls apply to captured payments; refund fees/taxes on the original payment may not be returned. Configure automatic capture in the Razorpay account for the intended flow.
+
+Current documentation: [Create an Order](https://razorpay.com/docs/api/orders/create/), [Standard Checkout](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/), [Webhook validation](https://razorpay.com/docs/webhooks/validate-test/), and [Refund APIs](https://razorpay.com/docs/api/refunds/).
+
+## Safe test rollout
+
+1. Create/use an isolated Neon test branch and rotate any credential that has been pasted into chat or shared elsewhere.
+2. Set `DATABASE_URL` to that test branch and set `ORDER_KEYS_SECRET` locally. Do not commit either value.
+3. Inspect the SQL and apply `migrations/009_ordering.sql` manually to the isolated test branch only after explicitly confirming the branch and rotated credential.
+4. Configure Razorpay **Test Mode** credentials and a test webhook pointing at the staging Worker. Keep staging Worker/database/bucket/auth settings separate from production.
+5. Exercise checkout success, failure, duplicate/out-of-order webhook delivery, cancellation/refund, pause behavior and concurrent orders before enabling a restaurant.
+6. Do not deploy this feature branch to the production Worker. Production ordering stays disabled until the kitchen tools and timeout/refund worker are complete and reviewed.
