@@ -1,6 +1,6 @@
 # Online ordering (Phase 1)
 
-This phase adds server-side ordering and payment primitives. Ordering is off by default for every restaurant. The migration in `migrations/009_ordering.sql` is deliberately **not applied** by this branch.
+This phase adds server-side ordering and payment primitives. Ordering is off by default for every restaurant. `migrations/009_ordering.sql` is a manual migration; it has been applied only to the isolated Neon testing branch and is not run automatically by the application.
 
 ## What is included
 
