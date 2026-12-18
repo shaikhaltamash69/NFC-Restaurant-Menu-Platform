@@ -9,15 +9,10 @@ ALTER TABLE public.restaurants
   ADD COLUMN IF NOT EXISTS ordering_open_time time,
   ADD COLUMN IF NOT EXISTS ordering_close_time time,
   ADD COLUMN IF NOT EXISTS ordering_paused boolean NOT NULL DEFAULT false,
-  ADD COLUMN IF NOT EXISTS ordering_policy text,
+  ADD COLUMN IF NOT EXISTS ordering_policy text NOT NULL DEFAULT
+    'Free cancellation before the restaurant accepts your order. Cancellations after acceptance are not refundable. If the restaurant rejects your order or does not accept it within the stated acceptance window, the payment will be refunded automatically. Refunds usually take 5 to 7 working days to appear in the original payment account.',
   ADD COLUMN IF NOT EXISTS ordering_packaging_fee_paise integer NOT NULL DEFAULT 0 CHECK (ordering_packaging_fee_paise >= 0);
 
-UPDATE public.restaurants SET ordering_policy =
-  'Free cancellation before the restaurant accepts your order. Cancellations after acceptance are not refundable. If the restaurant rejects your order or does not accept it within the stated acceptance window, the payment will be refunded automatically. Refunds usually take 5–7 working days to appear in the original payment account.'
-WHERE ordering_policy IS NULL;
-ALTER TABLE public.restaurants ALTER COLUMN ordering_policy SET DEFAULT
-  'Free cancellation before the restaurant accepts your order. Cancellations after acceptance are not refundable. If the restaurant rejects your order or does not accept it within the stated acceptance window, the payment will be refunded automatically. Refunds usually take 5–7 working days to appear in the original payment account.';
-ALTER TABLE public.restaurants ALTER COLUMN ordering_policy SET NOT NULL;
 
 -- Existing add-ons were restaurant-wide. Ordering needs a stable item association
 -- so a client cannot attach another item's extras to an order.
