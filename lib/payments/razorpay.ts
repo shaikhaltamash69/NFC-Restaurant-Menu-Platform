@@ -21,12 +21,14 @@ async function hmacSha256(secret: string, value: Uint8Array): Promise<Uint8Array
 }
 
 export function createRazorpayProvider(credentials: PaymentCredentials, fetcher: typeof fetch = fetch): PaymentProvider {
+  if (!credentials.keyId.startsWith("rzp_test_")) throw new Error("Ordering is restricted to Razorpay test credentials");
   const authorization = `Basic ${btoa(`${credentials.keyId}:${credentials.keySecret}`)}`;
   async function request<T>(path: string, init: RequestInit): Promise<T> {
     const response = await fetcher(`${API}${path}`, {
       ...init,
       headers: { Authorization: authorization, "Content-Type": "application/json", ...init.headers },
       cache: "no-store",
+      signal: init.signal ?? AbortSignal.timeout(12_000),
     });
     if (!response.ok) throw new Error(`Payment provider request failed (${response.status})`);
     return response.json() as Promise<T>;
@@ -34,8 +36,13 @@ export function createRazorpayProvider(credentials: PaymentCredentials, fetcher:
 
   return {
     createOrder(input: CreateProviderOrderInput): Promise<ProviderOrder> {
-      if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise < 0 || input.currency !== "INR") throw new RangeError("Invalid payment amount or currency");
+      if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0 || input.currency !== "INR") throw new RangeError("Invalid payment amount or currency");
       return request("/orders", { method: "POST", body: JSON.stringify({ amount: input.amountPaise, currency: input.currency, receipt: input.receipt }) });
+    },
+    async verifyCheckoutSignature(orderId, paymentId, signature) {
+      const supplied = hexToBytes(signature);
+      if (!supplied || !orderId || !paymentId) return false;
+      return constantTimeEqual(await hmacSha256(credentials.keySecret, new TextEncoder().encode(`${orderId}|${paymentId}`)), supplied);
     },
     async verifyWebhook(rawBody, signature, webhookSecret) {
       const supplied = hexToBytes(signature);
@@ -49,6 +56,10 @@ export function createRazorpayProvider(credentials: PaymentCredentials, fetcher:
         headers: { "X-Refund-Idempotency": receipt },
         body: JSON.stringify({ amount: amountPaise, receipt }),
       });
+    },
+    fetchRefundStatus(refundId: string): Promise<RefundResult> {
+      if (!refundId) throw new RangeError("Invalid refund ID");
+      return request(`/refunds/${encodeURIComponent(refundId)}`, { method: "GET" });
     },
     fetchPaymentStatus(paymentId) {
       return request(`/payments/${encodeURIComponent(paymentId)}`, { method: "GET" });
