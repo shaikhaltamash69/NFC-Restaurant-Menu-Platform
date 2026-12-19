@@ -14,7 +14,8 @@ const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" 
 
 export async function GET(request: NextRequest) {
   try {
-    const access = await getKitchenAccess(request.nextUrl.searchParams.get("restaurantId") ?? undefined);
+    const restaurantId = request.nextUrl.searchParams.get("restaurantId") ?? undefined;
+    const access = await getKitchenAccess(restaurantId, request.cookies.get("admin_impersonate_restaurant")?.value);
     if (!access) return NextResponse.json({ error: "Kitchen access required." }, { status: 403, headers });
     const result = await getDb().query(
       `SELECT o.id, o.order_number, o.pickup_code, o.status, o.customer_name, o.customer_phone,
@@ -40,7 +41,7 @@ export async function POST(request: NextRequest) {
   const parsed = actionSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Invalid kitchen action." }, { status: 400, headers });
   try {
-    const access = await getKitchenAccess(parsed.data.restaurantId);
+    const access = await getKitchenAccess(parsed.data.restaurantId, request.cookies.get("admin_impersonate_restaurant")?.value);
     if (!access) return NextResponse.json({ error: "Kitchen access required." }, { status: 403, headers });
     const transition = kitchenTransition(parsed.data.action);
     if (!transition) return NextResponse.json({ error: "This kitchen action is not allowed." }, { status: 400, headers });

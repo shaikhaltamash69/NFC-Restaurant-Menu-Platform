@@ -34,7 +34,7 @@ describe("restaurant kitchen API", () => {
     const query = vi.fn().mockResolvedValue({ rows: [] }); dbMock.mockReturnValue({ query } as never);
     const response = await GET(new NextRequest(`https://tapmenu.test/api/orders/kitchen?restaurantId=${restaurantId}`));
     expect(response.status).toBe(200);
-    expect(accessMock).toHaveBeenCalledWith(restaurantId);
+    expect(accessMock).toHaveBeenCalledWith(restaurantId, undefined);
     expect(query.mock.calls[0][0]).toContain("o.restaurant_id=$1");
     expect(query.mock.calls[0][0]).not.toContain("public_token");
     expect(response.headers.get("Cache-Control")).toBe("no-store");

@@ -8,6 +8,12 @@ export async function orderingOwnerRestaurant(request: NextRequest, restaurantId
   if (requireSameOrigin && (!origin || new URL(origin).origin !== new URL(request.url).origin)) return null;
   const { data } = await auth.getSession();
   if (!data?.user) return null;
+  const profile = await getDb().query("SELECT role FROM public.profiles WHERE id=$1", [data.user.id]);
+  if (profile.rows[0]?.role === "developer") {
+    if (request.cookies.get("admin_impersonate_restaurant")?.value !== restaurantId) return null;
+    const restaurant = await getDb().query("SELECT id FROM public.restaurants WHERE id=$1", [restaurantId]);
+    return restaurant.rows[0]?.id === restaurantId ? restaurantId : null;
+  }
   const membership = await getDb().query(
     `SELECT rm.restaurant_id FROM public.restaurant_members rm
      JOIN public.profiles p ON p.id=rm.user_id
