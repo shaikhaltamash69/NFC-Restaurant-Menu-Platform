@@ -10,6 +10,7 @@ This phase adds server-side ordering and payment primitives. Ordering is off by 
 - AES-256-GCM encryption for stored gateway credentials.
 - A `PaymentProvider` contract and a Razorpay adapter that accepts only `rzp_test_` key IDs.
 - Order creation with an expiring slot reservation before the Razorpay network call, public order status/cancellation, checkout verification, and a Razorpay webhook endpoint.
+- A guest cart, pickup details and slot selection, Razorpay Standard Checkout, server-side payment verification, and a private order tracking/cancellation page at `/r/<slug>/order/<token>`.
 - A restaurant-specific policy page at `/r/<slug>/policy`, linked from the menu footer.
 
 The kitchen UI, owner settings form, and a Cashfree adapter are separate follow-up work. The backend sweep endpoint is implemented, but it still needs a staging-only scheduled caller. Configure payment credentials through the protected owner settings API before enabling ordering; do not insert live credentials into application code or source control.

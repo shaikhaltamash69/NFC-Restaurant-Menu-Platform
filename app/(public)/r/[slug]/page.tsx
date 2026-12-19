@@ -13,6 +13,7 @@ import { EditorialMenu } from "@/components/menu/editorial/editorial-menu";
 import { parseRestaurantTheme } from "@/lib/theme-schema";
 import { ThemePreviewRuntime } from "@/components/menu/editorial/theme-preview-runtime";
 import { SITE_CONFIG } from "@/lib/site-config";
+import { OrderingExperience } from "@/components/orders/ordering-experience";
 
 export async function generateStaticParams() {
   const slugs = await getActiveRestaurantSlugs();
@@ -129,12 +130,14 @@ async function MenuLoader({
   if (theme.layout === "editorial") {
     const fontFiles = { anton: "anton", bebas_neue: "bebas-neue", oswald: "oswald", playfair: "playfair-display", dm_serif: "dm-serif-display", lora: "lora", inter: "inter", dm_sans: "dm-sans", plus_jakarta: "plus-jakarta-sans", manrope: "manrope" } as const;
     const fontFile = fontFiles[theme.fonts.display];
-    return <>
+    return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} disabled={isEmbedded}>
       <link rel="preload" href={`/theme-fonts/${fontFile}.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />
       <EditorialMenu data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />
-    </>;
+    </OrderingExperience>;
   }
-  return <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />;
+  return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} disabled={isEmbedded}>
+    <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />
+  </OrderingExperience>;
 }
 
 export default function PublicRestaurantMenuPage(props: {

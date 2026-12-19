@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import Image from "next/image";
-import { X, Flame, AlertTriangle } from "lucide-react";
+import { Flame, AlertTriangle } from "lucide-react";
 import { DietBadge } from "./diet-badge";
 import { formatINR } from "@/lib/utils";
 import { computeItemPrice } from "@/lib/pricing";
 import { resolveAssetUrl } from "@/lib/asset-url";
 import { ModalDialog } from "@/components/ui/dialog";
 import type { MenuItem, Offer } from "@/types/database";
+import { useOrdering } from "@/components/orders/ordering-experience";
 
 type LangCode = "en" | "hi" | "mr";
 
@@ -19,17 +20,15 @@ interface ItemSheetProps {
   onClose: () => void;
 }
 
-export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
+export function ItemSheet(props: ItemSheetProps) {
+  if (!props.item) return null;
+  return <ItemSheetContent key={props.item.id} {...props} item={props.item} />;
+}
+
+function ItemSheetContent({ item, offers, lang, onClose }: ItemSheetProps & { item: MenuItem }) {
+  const ordering = useOrdering();
   const [selectedVariant, setSelectedVariant] = React.useState<string | null>(null);
   const [selectedAddons, setSelectedAddons] = React.useState<Set<string>>(new Set());
-
-  // Reset selections when item changes
-  React.useEffect(() => {
-    setSelectedVariant(null);
-    setSelectedAddons(new Set());
-  }, [item?.id]);
-
-  if (!item) return null;
   const imageUrl = resolveAssetUrl(item.image_url);
 
   const { final: finalPrice, savings } = computeItemPrice(
@@ -63,12 +62,7 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
     if (selectedVariant && item.variants) {
       const variant = item.variants.find((v) => v.id === selectedVariant);
       if (variant) {
-        // Variant price replaces base price
-        total = variant.price;
-        // Apply offer discount if applicable
-        if (hasOffer) {
-          total = total - savings;
-        }
+        total = computeItemPrice(variant.price, item.id, item.category_id, offers).final;
       }
     }
 
@@ -275,10 +269,27 @@ export function ItemSheet({ item, offers, lang, onClose }: ItemSheetProps) {
             </div>
           )}
 
-          {/* Display only note */}
-          <p className="text-xs text-text-muted text-center pt-2">
-            Prices are for display only. No ordering available.
-          </p>
+          {ordering?.enabled && item.is_available ? (
+            <button type="button" onClick={() => {
+              const selected = selectedVariant ? item.variants?.find((variant) => variant.id === selectedVariant) : undefined;
+              const base = selected?.price ?? item.base_price;
+              const discounted = computeItemPrice(base, item.id, item.category_id, offers).final;
+              const addons = (item.addons ?? []).filter((addon) => selectedAddons.has(addon.id));
+              ordering.addLine({
+                itemId: item.id, name: getItemName(),
+                ...(selected ? { variantId: selected.id, variantLabel: selected.label } : {}),
+                addonIds: addons.map((addon) => addon.id), addonLabels: addons.map((addon) => addon.label),
+                displayUnitPrice: Math.round(discounted * 100) + addons.reduce((total, addon) => total + Math.round(addon.price * 100), 0),
+              });
+              onClose();
+            }} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              Add to order <span aria-hidden="true">·</span> {formatINR(liveTotal)}
+            </button>
+          ) : (
+            <p className="text-xs text-text-muted text-center pt-2">
+              {item.is_available ? "Prices are for display only. No ordering available." : "This item is currently unavailable."}
+            </p>
+          )}
         </div>
       </div>
     </ModalDialog>
