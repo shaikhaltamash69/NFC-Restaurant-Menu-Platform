@@ -7,6 +7,7 @@ import { createRazorpayProvider } from "@/lib/payments/razorpay";
 import { safeErrorCode } from "@/lib/safe-error";
 import { processOrderRefund } from "@/lib/orders/refunds";
 import { readJsonRequestBody } from "@/lib/safe-json";
+import { isExpectedCapturedPayment } from "@/lib/orders/captured-payment";
 
 export const runtime = "nodejs";
 const schema = z.object({ orderId: z.string().min(8).max(64), paymentId: z.string().min(8).max(64), signature: z.string().regex(/^[a-f0-9]{64}$/i) }).strict();
@@ -39,7 +40,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json({ error: "Payment confirmation failed." }, { status: 400 });
     }
     const payment = await provider.fetchPaymentStatus(parsed.data.paymentId);
-    if (payment.order_id !== row.provider_order_id || payment.status !== "captured" || payment.currency !== "INR" || Number(payment.amount) !== Number(row.total_paise)) {
+    if (!isExpectedCapturedPayment(payment, {
+      paymentId: parsed.data.paymentId,
+      providerOrderId: String(row.provider_order_id),
+      amountPaise: Number(row.total_paise),
+    })) {
       return NextResponse.json({ status: row.status === "paid" ? "paid" : "pending_payment" }, { headers: { "Cache-Control": "no-store" } });
     }
 
