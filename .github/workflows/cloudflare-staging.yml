@@ -1,0 +1,149 @@
+name: Cloudflare staging
+
+on:
+  push:
+    branches:
+      - feat/ordering
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tapmenu-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging:
+    if: contains(github.event.head_commit.message, '[staging]')
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+      STAGING_DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_DATABASE_URL_UNPOOLED }}
+      STAGING_NEON_AUTH_BASE_URL: ${{ secrets.STAGING_NEON_AUTH_BASE_URL }}
+      STAGING_NEON_AUTH_COOKIE_SECRET: ${{ secrets.STAGING_NEON_AUTH_COOKIE_SECRET }}
+      STAGING_AWS_ENDPOINT_URL_S3: ${{ secrets.STAGING_AWS_ENDPOINT_URL_S3 }}
+      STAGING_AWS_ACCESS_KEY_ID: ${{ secrets.STAGING_AWS_ACCESS_KEY_ID }}
+      STAGING_AWS_SECRET_ACCESS_KEY: ${{ secrets.STAGING_AWS_SECRET_ACCESS_KEY }}
+      STAGING_ORDER_KEYS_SECRET: ${{ secrets.STAGING_ORDER_KEYS_SECRET }}
+      STAGING_ORDER_SWEEP_SECRET: ${{ secrets.STAGING_ORDER_SWEEP_SECRET }}
+      STAGING_REVALIDATE_SECRET: ${{ secrets.STAGING_REVALIDATE_SECRET }}
+      STAGING_ANALYTICS_SALT: ${{ secrets.STAGING_ANALYTICS_SALT }}
+      STAGING_GEMINI_API_KEY: ${{ secrets.STAGING_GEMINI_API_KEY }}
+      STAGING_GROQ_API_KEY: ${{ secrets.STAGING_GROQ_API_KEY }}
+      STAGING_ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}
+      STAGING_OPENAI_API_KEY: ${{ secrets.STAGING_OPENAI_API_KEY }}
+      PROD_DB_ENDPOINT_ID: ${{ vars.PROD_DB_ENDPOINT_ID }}
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Validate staging configuration and secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+          const config = readFileSync('wrangler.jsonc', 'utf8');
+          const required = [
+            'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID',
+            'STAGING_DATABASE_URL', 'STAGING_DATABASE_URL_UNPOOLED',
+            'STAGING_NEON_AUTH_BASE_URL', 'STAGING_NEON_AUTH_COOKIE_SECRET',
+            'STAGING_AWS_ENDPOINT_URL_S3', 'STAGING_AWS_ACCESS_KEY_ID',
+            'STAGING_AWS_SECRET_ACCESS_KEY', 'STAGING_ORDER_KEYS_SECRET',
+            'STAGING_ORDER_SWEEP_SECRET', 'STAGING_REVALIDATE_SECRET',
+            'STAGING_ANALYTICS_SALT', 'STAGING_ASSET_BASE_URL', 'PROD_DB_ENDPOINT_ID',
+          ];
+          const missing = required.filter((name) => !process.env[name]?.trim());
+          if (missing.length) throw new Error(`Missing required GitHub secrets/variable: ${missing.join(', ')}`);
+          for (const placeholder of ['STAGING_KV_NAMESPACE_ID_FILL_ME', 'STAGING_D1_DATABASE_ID_FILL_ME', 'STAGING_NEON_OBJECT_STORAGE_ENDPOINT_FILL_ME', 'STAGING_NEON_BRANCH_ID_FILL_ME']) {
+            if (config.includes(placeholder)) throw new Error(`Replace staging configuration placeholder: ${placeholder}`);
+          }
+          const endpointId = (value, name) => {
+            let host;
+            try { host = new URL(value).hostname; } catch { throw new Error(`${name} is not a valid database URL`); }
+            const id = host.split('.')[0].replace(/-pooler$/, '');
+            if (!id.startsWith('ep-')) throw new Error(`${name} does not use a Neon endpoint`);
+            return id;
+          };
+          const pooled = endpointId(process.env.STAGING_DATABASE_URL, 'STAGING_DATABASE_URL');
+          const unpooled = endpointId(process.env.STAGING_DATABASE_URL_UNPOOLED, 'STAGING_DATABASE_URL_UNPOOLED');
+          const production = process.env.PROD_DB_ENDPOINT_ID.trim().replace(/-pooler$/, '');
+          if (pooled !== unpooled) throw new Error('The two staging database URLs do not use the same Neon endpoint');
+          if (pooled === production) throw new Error('Staging database endpoint matches the production endpoint');
+          console.log('PASS: staging resource placeholders are filled');
+          console.log('PASS: staging DB URLs share a non-production Neon endpoint');
+          NODE
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build staging Worker
+        run: npm run build:cf -- --env staging
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_DATABASE_URL_UNPOOLED }}
+          NEON_AUTH_BASE_URL: ${{ secrets.STAGING_NEON_AUTH_BASE_URL }}
+          NEON_AUTH_COOKIE_SECRET: ${{ secrets.STAGING_NEON_AUTH_COOKIE_SECRET }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.STAGING_AWS_ENDPOINT_URL_S3 }}
+          NEXT_PUBLIC_ASSET_BASE_URL: ${{ vars.STAGING_ASSET_BASE_URL }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STAGING_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STAGING_AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ap-southeast-1
+          NEXT_PUBLIC_APP_URL: https://tapmenu-staging.myvyapaar.workers.dev
+          ORDER_KEYS_SECRET: ${{ secrets.STAGING_ORDER_KEYS_SECRET }}
+          ORDER_SWEEP_SECRET: ${{ secrets.STAGING_ORDER_SWEEP_SECRET }}
+          REVALIDATE_SECRET: ${{ secrets.STAGING_REVALIDATE_SECRET }}
+          ANALYTICS_SALT: ${{ secrets.STAGING_ANALYTICS_SALT }}
+          GEMINI_API_KEY: ${{ secrets.STAGING_GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.STAGING_GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.STAGING_OPENAI_API_KEY }}
+
+      - name: Create or verify isolated staging D1 tag-cache table
+        run: >-
+          npx wrangler d1 execute nfc-restaurant-menu-cache-staging --remote --env staging
+          --command "CREATE TABLE IF NOT EXISTS revalidations (tag TEXT NOT NULL, revalidatedAt INTEGER NOT NULL, stale INTEGER, expire INTEGER DEFAULT NULL, UNIQUE(tag) ON CONFLICT REPLACE);"
+
+      - name: Deploy staging Worker
+        run: npx opennextjs-cloudflare deploy --env staging
+
+      - name: Upload staging Worker secrets
+        env:
+          DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.STAGING_DATABASE_URL_UNPOOLED }}
+          NEON_AUTH_BASE_URL: ${{ secrets.STAGING_NEON_AUTH_BASE_URL }}
+          NEON_AUTH_COOKIE_SECRET: ${{ secrets.STAGING_NEON_AUTH_COOKIE_SECRET }}
+          AWS_ENDPOINT_URL_S3: ${{ secrets.STAGING_AWS_ENDPOINT_URL_S3 }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STAGING_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STAGING_AWS_SECRET_ACCESS_KEY }}
+          ORDER_KEYS_SECRET: ${{ secrets.STAGING_ORDER_KEYS_SECRET }}
+          ORDER_SWEEP_SECRET: ${{ secrets.STAGING_ORDER_SWEEP_SECRET }}
+          REVALIDATE_SECRET: ${{ secrets.STAGING_REVALIDATE_SECRET }}
+          ANALYTICS_SALT: ${{ secrets.STAGING_ANALYTICS_SALT }}
+          GEMINI_API_KEY: ${{ secrets.STAGING_GEMINI_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.STAGING_GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.STAGING_ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.STAGING_OPENAI_API_KEY }}
+        run: node scripts/push-staging-worker-secrets.mjs
+
+      - name: Verify staging routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=https://tapmenu-staging.myvyapaar.workers.dev
+          for path in /api/health /r/bombay-spice-house /login; do
+            status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 30 "$base$path")"
+            if [[ "$status" != 200 ]]; then
+              echo "FAIL $path returned HTTP $status" >&2
+              exit 1
+            fi
+            echo "PASS $path returned HTTP 200"
+          done
+

@@ -40,5 +40,36 @@
     "NEON_BRANCH": "",
     "NEON_BRANCH_ID": "",
     "AWS_REGION": "ap-southeast-1"
+  },
+  "env": {
+    "staging": {
+      "name": "tapmenu-staging",
+      "workers_dev": true,
+      "observability": { "enabled": true },
+      "services": [
+        { "binding": "WORKER_SELF_REFERENCE", "service": "tapmenu-staging" }
+      ],
+      "kv_namespaces": [
+        { "binding": "NEXT_INC_CACHE_KV", "id": "STAGING_KV_NAMESPACE_ID_FILL_ME" }
+      ],
+      "d1_databases": [
+        {
+          "binding": "NEXT_TAG_CACHE_D1",
+          "database_name": "nfc-restaurant-menu-cache-staging",
+          "database_id": "STAGING_D1_DATABASE_ID_FILL_ME"
+        }
+      ],
+      "vars": {
+        "NEXT_PUBLIC_APP_URL": "https://tapmenu-staging.myvyapaar.workers.dev",
+        "NEXT_PUBLIC_ASSET_BASE_URL": "STAGING_NEON_OBJECT_STORAGE_ENDPOINT_FILL_ME",
+        "NEXTJS_ENV": "production",
+        "REQUIRE_VERIFIED_EMAIL": "false",
+        "GEMINI_MODEL": "gemini-3.5-flash",
+        "GEMINI_FALLBACK_MODELS": "gemini-3.1-flash-lite,gemini-3.8-flash",
+        "NEON_BRANCH": "testing",
+        "NEON_BRANCH_ID": "STAGING_NEON_BRANCH_ID_FILL_ME",
+        "AWS_REGION": "ap-southeast-1"
+      }
+    }
   }
 }
