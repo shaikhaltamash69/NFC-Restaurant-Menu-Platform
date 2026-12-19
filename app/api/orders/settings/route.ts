@@ -34,10 +34,12 @@ export async function GET(request: NextRequest) {
         EXISTS(SELECT 1 FROM public.restaurant_payment_credentials c WHERE c.restaurant_id=r.id) AS credentials_configured,
         COALESCE((SELECT json_agg(failure ORDER BY updated_at DESC) FROM (
           SELECT json_build_object(
-            'orderId', o.id, 'orderNumber', o.order_number, 'customerName', o.customer_name,
+            'orderId', o.id, 'restaurantId', o.restaurant_id, 'orderNumber', o.order_number, 'customerName', o.customer_name,
             'totalPaise', o.total_paise, 'errorCode', p.refund_error_code,
             'attemptCount', p.refund_attempt_count, 'nextAttemptAt', p.refund_next_attempt_at,
-            'manualRequired', p.refund_manual_required, 'updatedAt', o.updated_at
+            'manualRequired', p.refund_manual_required,
+            'retryAvailable', (p.refund_next_attempt_at IS NULL OR p.refund_next_attempt_at <= now()) AND p.refund_attempt_count < 5 AND NOT p.refund_manual_required,
+            'updatedAt', o.updated_at
           ) AS failure, o.updated_at
           FROM public.orders o JOIN public.payments p ON p.order_id=o.id
           WHERE o.restaurant_id=r.id AND o.status='refund_failed'
@@ -70,6 +72,13 @@ export async function POST(request: NextRequest) {
   }
   if (!restaurantId) return NextResponse.json({ error: "Owner access required." }, { status: 403 });
   try {
+    if (parsed.data.orderingEnabled) {
+      const credentials = await getDb().query(
+        "SELECT 1 FROM public.restaurant_payment_credentials WHERE restaurant_id=$1 AND provider='razorpay'",
+        [restaurantId],
+      );
+      if (!credentials.rows[0]) return NextResponse.json({ error: "Save Razorpay Test Mode credentials before enabling online ordering." }, { status: 409 });
+    }
     await getDb().query(
       `UPDATE public.restaurants SET ordering_enabled=$1, ordering_paused=$2,
         ordering_accept_minutes=$3, ordering_pending_minutes=$4, ordering_prep_minutes=$5, ordering_slot_minutes=$6,

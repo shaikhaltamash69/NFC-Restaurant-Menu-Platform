@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ArrowLeft,
+  ClipboardList,
   ExternalLink,
   Home,
   LogOut,
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
   { href: "/admin", label: "Home", icon: Home },
   { href: "/admin/menu", label: "Menu", icon: UtensilsCrossed },
   { href: "/admin/offers", label: "Offers", icon: Percent },
+  { href: "/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/admin/profile", label: "Profile", icon: Store },
 ];
 
