@@ -9,6 +9,8 @@ Disallow: /admin
 Disallow: /dev
 Disallow: /login
 Disallow: /api/
+Disallow: /r/*/order/
+Disallow: /o/
 
 # Sitemap
 Sitemap: https://tapmenu.myvyapaar.workers.dev/sitemap.xml

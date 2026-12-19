@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock3, LoaderCircle, MapPin, XCircle } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { orderStatusLabel } from "@/lib/orders/order-copy";
+import type { CartLanguage } from "@/lib/orders/cart-pricing";
 
 type OrderState = {
   orderNumber: number;
@@ -30,6 +32,16 @@ export function OrderTracking({ slug, token }: { slug: string; token: string }) 
   const [error, setError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [notice, setNotice] = React.useState("");
+  const [language, setLanguage] = React.useState<CartLanguage>("en");
+
+  React.useEffect(() => {
+    let timer: number | undefined;
+    try {
+      const preferred = window.localStorage.getItem(`tapmenu:order-language:${slug}`);
+      if (preferred === "en" || preferred === "hi" || preferred === "mr") timer = window.setTimeout(() => setLanguage(preferred), 0);
+    } catch { /* storage may be unavailable */ }
+    return () => { if (timer !== undefined) window.clearTimeout(timer); };
+  }, [slug]);
 
   const refresh = React.useCallback(async () => {
     try {
@@ -66,8 +78,8 @@ export function OrderTracking({ slug, token }: { slug: string; token: string }) 
       <Link href={`/r/${encodeURIComponent(slug)}`} className="text-sm font-semibold underline underline-offset-4">Back to menu</Link>
       {loading && <div className="mt-8 flex items-center gap-2 text-sm opacity-70"><LoaderCircle className="h-4 w-4 animate-spin" />Loading your order…</div>}
       {error && !loading && <section className="mt-6 rounded-2xl border border-current/15 bg-white p-6 dark:bg-white/5"><h1 className="text-xl font-bold">Order unavailable</h1><p className="mt-2 text-sm opacity-75">{error}</p><button type="button" onClick={() => { setLoading(true); void refresh(); }} className="mt-4 min-h-10 rounded-full border border-current/20 px-4 text-sm font-semibold">Try again</button></section>}
-      {order && <section className="mt-6 overflow-hidden rounded-3xl border border-current/10 bg-white shadow-sm dark:bg-white/[.04]">
-        <div className="border-b border-current/10 p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-[.18em] opacity-60">{order.restaurantName}</p><div className="mt-3 flex items-start justify-between gap-4"><div><h1 className="text-2xl font-black">Order #{order.orderNumber}</h1><p className="mt-2 flex items-center gap-2 text-sm opacity-70"><Clock3 size={15} />Pickup {time(order.pickupAt)}</p></div><span className="rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold capitalize text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100">{order.status.replaceAll("_", " ")}</span></div>
+      {order && <section aria-live="polite" className="mt-6 overflow-hidden rounded-3xl border border-current/10 bg-white shadow-sm dark:bg-white/[.04]">
+        <div className="border-b border-current/10 p-6 sm:p-8"><p className="text-xs font-bold uppercase tracking-[.18em] opacity-60">{order.restaurantName}</p><div className="mt-3 flex items-start justify-between gap-4"><div><h1 className="text-2xl font-black">Order #{order.orderNumber}</h1><p className="mt-2 flex items-center gap-2 text-sm opacity-70"><Clock3 size={15} />Pickup {time(order.pickupAt)}</p></div><span className="rounded-full bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100">{orderStatusLabel(order.status, language)}</span></div>
           <div className="mt-5 flex items-center gap-3 rounded-2xl bg-[#f7f5ef] p-4 dark:bg-black/20"><MapPin className="h-5 w-5 shrink-0 opacity-70" /><div><p className="text-xs opacity-65">Pickup code</p><p className="mt-0.5 text-2xl font-black tracking-[.25em]">{order.pickupCode}</p></div></div>
         </div>
         <div className="space-y-3 p-6 sm:p-8"><h2 className="font-bold">Order details</h2><ul className="space-y-3">{order.items.map((item, index) => <li key={`${item.name}-${index}`} className="flex justify-between gap-4 text-sm"><div><p className="font-medium">{item.quantity} × {item.name}</p>{(item.variant || item.addons?.length) && <p className="mt-1 text-xs opacity-65">{[item.variant, ...(item.addons ?? []).map((addon) => addon.label)].filter(Boolean).join(" · ")}</p>}</div><span className="shrink-0 tabular-nums">{money(item.lineTotalPaise)}</span></li>)}</ul>

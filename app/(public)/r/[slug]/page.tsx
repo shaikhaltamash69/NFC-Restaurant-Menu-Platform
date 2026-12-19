@@ -130,12 +130,12 @@ async function MenuLoader({
   if (theme.layout === "editorial") {
     const fontFiles = { anton: "anton", bebas_neue: "bebas-neue", oswald: "oswald", playfair: "playfair-display", dm_serif: "dm-serif-display", lora: "lora", inter: "inter", dm_sans: "dm-sans", plus_jakarta: "plus-jakarta-sans", manrope: "manrope" } as const;
     const fontFile = fontFiles[theme.fonts.display];
-    return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} disabled={isEmbedded}>
+    return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} menuItems={result.data.items} offers={result.data.offers} disabled={isEmbedded}>
       <link rel="preload" href={`/theme-fonts/${fontFile}.woff2`} as="font" type="font/woff2" crossOrigin="anonymous" />
       <EditorialMenu data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />
     </OrderingExperience>;
   }
-  return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} disabled={isEmbedded}>
+  return <OrderingExperience slug={slug} restaurantName={result.data.restaurant.name} menuItems={result.data.items} offers={result.data.offers} disabled={isEmbedded}>
     <MenuViewerRedesign data={result.data} isEmbedded={isEmbedded} isPreview={preview === "1"} />
   </OrderingExperience>;
 }

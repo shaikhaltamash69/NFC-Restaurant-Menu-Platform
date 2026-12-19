@@ -271,15 +271,10 @@ function ItemSheetContent({ item, offers, lang, onClose }: ItemSheetProps & { it
 
           {ordering?.enabled && item.is_available ? (
             <button type="button" onClick={() => {
-              const selected = selectedVariant ? item.variants?.find((variant) => variant.id === selectedVariant) : undefined;
-              const base = selected?.price ?? item.base_price;
-              const discounted = computeItemPrice(base, item.id, item.category_id, offers).final;
-              const addons = (item.addons ?? []).filter((addon) => selectedAddons.has(addon.id));
               ordering.addLine({
-                itemId: item.id, name: getItemName(),
-                ...(selected ? { variantId: selected.id, variantLabel: selected.label } : {}),
-                addonIds: addons.map((addon) => addon.id), addonLabels: addons.map((addon) => addon.label),
-                displayUnitPrice: Math.round(discounted * 100) + addons.reduce((total, addon) => total + Math.round(addon.price * 100), 0),
+                itemId: item.id,
+                ...(selectedVariant ? { variantId: selectedVariant } : {}),
+                addonIds: [...selectedAddons],
               });
               onClose();
             }} className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">

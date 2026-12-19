@@ -55,17 +55,17 @@ export async function GET(request: NextRequest) {
     const db = getDb();
     const restaurantResult = await db.query(
       `SELECT id, ordering_enabled, ordering_paused, ordering_open_time, ordering_close_time,
-              ordering_prep_minutes, ordering_slot_minutes, ordering_slot_capacity
+              ordering_prep_minutes, ordering_slot_minutes, ordering_slot_capacity, ordering_packaging_fee_paise
        FROM public.restaurants WHERE slug=$1 AND status='active'`, [slug],
     );
     const restaurant = restaurantResult.rows[0];
     if (!restaurant) return jsonError("Restaurant not found.", 404);
-    if (!restaurant.ordering_enabled) return NextResponse.json({ enabled: false, paused: false, slots: [] }, { headers: { "Cache-Control": "no-store" } });
+    if (!restaurant.ordering_enabled) return NextResponse.json({ enabled: false, paused: false, slots: [], packagingFeePaise: 0 }, { headers: { "Cache-Control": "no-store" } });
     if (restaurant.ordering_paused) {
-      return NextResponse.json({ enabled: true, paused: true, slots: [] }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ enabled: true, paused: true, slots: [], packagingFeePaise: Number(restaurant.ordering_packaging_fee_paise ?? 0) }, { headers: { "Cache-Control": "no-store" } });
     }
     if (!restaurant.ordering_open_time || !restaurant.ordering_close_time) {
-      return NextResponse.json({ enabled: false, paused: false, slots: [], reason: "not_configured" }, { headers: { "Cache-Control": "no-store" } });
+      return NextResponse.json({ enabled: false, paused: false, slots: [], packagingFeePaise: 0, reason: "not_configured" }, { headers: { "Cache-Control": "no-store" } });
     }
     const now = new Date();
     const orderCounts = await db.query(
@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
       prepMinutes: Number(restaurant.ordering_prep_minutes), slotMinutes: Number(restaurant.ordering_slot_minutes),
       capacity: Number(restaurant.ordering_slot_capacity),
     }, now, counts);
-    return NextResponse.json({ enabled: true, paused: false, slots: slots.map((slot) => slot.toISOString()) }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ enabled: true, paused: false, slots: slots.map((slot) => slot.toISOString()), packagingFeePaise: Number(restaurant.ordering_packaging_fee_paise ?? 0) }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("[orders] slot_read_failed", safeErrorCode(error));
     return jsonError("Pickup times are temporarily unavailable.", 503);

@@ -22,6 +22,7 @@ export function ModalDialog({
   variant = "center",
 }: ModalDialogProps) {
   const dialogRef = React.useRef<HTMLDialogElement>(null);
+  const titleId = React.useId();
 
   React.useEffect(() => {
     const el = dialogRef.current;
@@ -36,6 +37,8 @@ export function ModalDialog({
   return (
     <dialog
       ref={dialogRef}
+      aria-modal="true"
+      aria-labelledby={title ? titleId : undefined}
       onClose={onClose}
       onClick={(e) => {
         if (e.target === dialogRef.current) {
@@ -52,7 +55,7 @@ export function ModalDialog({
     >
       <div className="rounded-[inherit] border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 shadow-2xl overflow-hidden max-h-[88dvh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-100 dark:border-zinc-800 shrink-0">
-          <h2 className="font-semibold text-base truncate pr-4">
+          <h2 id={titleId} className="font-semibold text-base truncate pr-4">
             {title ?? ""}
           </h2>
           <button

@@ -6,6 +6,8 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+export const dynamic = "force-dynamic";
+
 export default async function OrderTrackingPage({ params }: { params: Promise<{ slug: string; token: string }> }) {
   const { slug, token } = await params;
   return <OrderTracking slug={slug} token={token} />;
